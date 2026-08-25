@@ -1,0 +1,13 @@
+services:
+  phayungrak-web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VITE_GOOGLE_SCRIPT_URL: ${VITE_GOOGLE_SCRIPT_URL}
+    container_name: phayungrak-dashboard
+    restart: always
+    ports:
+      - "80:80"
+    environment:
+      - NODE_ENV=production

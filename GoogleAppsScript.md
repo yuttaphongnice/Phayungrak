@@ -1,0 +1,316 @@
+# โค้ดสำหรับ Google Apps Script (เวอร์ชันอัปเดต)
+
+## สิ่งที่ต้องทำใน Google Sheets ก่อน
+
+1. Sheet ด้านล่างต้องมีชื่อ **`Logs`**, **`Patients`**, **`Alerts`**, **`admin_accounts`**
+2. Sheet **`Logs`** ต้องมี Header แถวแรก:
+   `timestamp`, `mac`, `temp`, `avg_bpm`, `fall`, `lat`, `lng`
+3. Sheet **`Patients`** ต้องมี Header แถวแรก:
+   `id`, `name`, `age`, `gender`, `bloodType`, `em_name`, `em_phone`, `em_relation`, `address`, `medical_conditions`, `medical_medications`, `medical_allergies`, `medical_notes`, `deviceId`, `isActive`
+4. Sheet **`admin_accounts`** ต้องมี Header แถวแรก:
+   `email`, `password`, `name`, `role`, `status`
+5. วางโค้ดด้านล่างทับใน Apps Script → Save → Deploy (New version)
+6. **(แนะนำ)** ตั้ง Time-trigger สำหรับ `cleanupOldLogs` ทุกวัน → ดูหัวข้อด้านล่าง
+
+```javascript
+const LOGS_SHEET_NAME = "Logs";
+const PATIENTS_SHEET_NAME = "Patients";
+const ALERTS_SHEET_NAME = "Alerts";
+const ADMIN_ACCOUNTS_SHEET_NAME = "admin_accounts";
+const MAX_LOG_ROWS = 5000;     // จำนวนแถวสูงสุดที่ส่งกลับ frontend 
+const LOG_RETENTION_DAYS = 7; // เก็บ log ย้อนหลังกี่วัน
+
+function doPost(e) {
+  try {
+    const rawData = e.postData.contents;
+    const body = JSON.parse(rawData);
+
+    // ── AUTH (ตรวจสอบจาก Sheet admin_accounts รองรับหลายบัญชี) ──
+    if (body.type === "login") {
+      const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ADMIN_ACCOUNTS_SHEET_NAME)
+                 || SpreadsheetApp.getActiveSpreadsheet().getSheetByName("accounts");
+      if (!sheet) {
+        return json({ success: false, error: "ไม่พบ Sheet บัญชีผู้ใช้ (admin_accounts)" });
+      }
+
+      const data = sheet.getDataRange().getValues();
+      if (data.length <= 1) {
+        return json({ success: false, error: "ไม่มีข้อมูลบัญชีผู้ใช้ในระบบ" });
+      }
+
+      const headers = data[0].map(h => String(h).trim().toLowerCase());
+      const emailIdx = headers.indexOf("email");
+      const passIdx = headers.indexOf("password");
+      const nameIdx = headers.indexOf("name");
+      const roleIdx = headers.indexOf("role");
+      const statusIdx = headers.indexOf("status");
+
+      if (emailIdx === -1 || passIdx === -1) {
+        return json({ success: false, error: "โครงสร้าง Sheet ไม่ถูกต้อง (ต้องมีคอลัมน์ email และ password)" });
+      }
+
+      const reqEmail = String(body.email || "").trim().toLowerCase();
+      const reqPass = String(body.password || "").trim();
+
+      for (let i = 1; i < data.length; i++) {
+        const row = data[i];
+        const rowEmail = String(row[emailIdx] || "").trim();
+        const rowPass = String(row[passIdx] || "").trim();
+
+        if (rowEmail.toLowerCase() === reqEmail && rowPass === reqPass) {
+          const status = statusIdx > -1 ? String(row[statusIdx] || "active").trim() : "active";
+          if (status.toLowerCase() === "inactive" || status.toLowerCase() === "suspended") {
+            return json({ success: false, error: "บัญชีนี้ถูกปิดการใช้งาน" });
+          }
+
+          return json({
+            success: true,
+            user: {
+              email: rowEmail,
+              name: nameIdx > -1 ? String(row[nameIdx] || "").trim() : "",
+              role: roleIdx > -1 ? String(row[roleIdx] || "").trim() : "",
+              status: status
+            }
+          });
+        }
+      }
+
+      return json({ success: false, error: "อีเมลหรือรหัสผ่านไม่ถูกต้อง" });
+    }
+
+    // ── READ ──
+    if (body.type === "getLogs") {
+      const days = Number(body.days) || LOG_RETENTION_DAYS;
+      return json(getRecentLogs(days, body.mac));
+    }
+    if (body.type === "getPatients") return json(getSheetData(PATIENTS_SHEET_NAME));
+    if (body.type === "getAlerts") return json(getSheetData(ALERTS_SHEET_NAME));
+
+    // ── WRITE ──
+    if (body.type === "savePatient") return json(savePatient(body.data));
+    if (body.type === "saveAlert") return json(saveAlert(body.data));
+
+    // ── DELETE: ลบผู้ป่วย ──
+    if (body.type === "deletePatient" && body.id) {
+      deletePatient(body.id);
+      return json({ success: true, type: "deletePatient" });
+    }
+
+    // ── WRITE: บันทึก BLE Sensor Log ──
+    const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(LOGS_SHEET_NAME);
+    if (!sheet) return json({ success: false, error: "Sheet 'Logs' not found." });
+
+    sheet.appendRow([
+      body.timestamp || new Date().toISOString(),
+      body.mac || "",
+      body.temp || 0,
+      body.avg_bpm || 0,
+      body.fall || "ปกติ",
+      body.lat || 0,
+      body.lng || 0
+    ]);
+    return json({ success: true });
+
+  } catch(err) {
+    return json({ success: false, error: err.toString() });
+  }
+}
+
+function doGet(e) {
+  return json({ status: "ok", message: "Phayungrak API is running" });
+}
+
+function json(data) {
+  return ContentService.createTextOutput(JSON.stringify(data))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+// ดึงข้อมูลทุก column เป็น object
+function getSheetData(sheetName) {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(sheetName);
+  if (!sheet) return [];
+  const data = sheet.getDataRange().getValues();
+  if (data.length <= 1) return [];
+  const headers = data[0];
+  return data.slice(1).map(row => {
+    let obj = {};
+    headers.forEach((h, i) => { obj[h] = row[i]; });
+    return obj;
+  });
+}
+
+/**
+ * ดึงข้อมูล Log ย้อนหลังตามจำนวนวันที่กำหนด (ค่าเริ่มต้น 7 วัน)
+ * กรองตาม cutoff date เพื่อให้ได้ข้อมูลครบตามช่วงเวลา
+ */
+function getRecentLogs(days = 7, targetMac = null) {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(LOGS_SHEET_NAME);
+  if (!sheet) return [];
+  const lastRow = sheet.getLastRow();
+  if (lastRow <= 1) return []; // มีแค่ header หรือว่าง
+
+  const data = sheet.getDataRange().getValues();
+  const headers = data[0];
+  const cutoff = new Date();
+  cutoff.setDate(cutoff.getDate() - days);
+
+  const rows = [];
+  // วนลูปจากแถวล่าสุดย้อนขึ้นไป
+  for (let i = data.length - 1; i >= 1; i--) {
+    const row = data[i];
+    const rowDate = new Date(row[0]); // คอลัมน์ timestamp
+    
+    // ข้ามแถวที่เก่ากว่า cutoff
+    if (rowDate < cutoff) continue;
+
+    let obj = {};
+    headers.forEach((h, idx) => { obj[h] = row[idx]; });
+
+    if (!targetMac || obj.mac === targetMac) {
+      rows.push(obj);
+    }
+
+    if (rows.length >= MAX_LOG_ROWS) break;
+  }
+
+  return rows.reverse(); // เรียงจากเก่าไปใหม่ตามลำดับเวลา
+}
+
+function savePatient(patientData) {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(PATIENTS_SHEET_NAME);
+  if (!sheet) return { success: false, error: "Sheet 'Patients' not found" };
+  const data = sheet.getDataRange().getValues();
+  const headers = data[0];
+
+  let rowIndex = -1;
+  for (let i = 1; i < data.length; i++) {
+    if (data[i][0] === patientData.id) { rowIndex = i + 1; break; }
+  }
+
+  const newRow = headers.map(h => {
+    if (h.startsWith("medical_")) {
+      const key = h.replace("medical_", "");
+      if (patientData.medical && patientData.medical[key] !== undefined) {
+        return Array.isArray(patientData.medical[key]) ? patientData.medical[key].join(",") : patientData.medical[key];
+      }
+      return "";
+    }
+    if (h.startsWith("em_")) {
+      const key = h.replace("em_", "");
+      return (patientData.emergencyContact && patientData.emergencyContact[key]) || "";
+    }
+    if (patientData[h] !== undefined) {
+      return typeof patientData[h] === "boolean" ? String(patientData[h]) : patientData[h];
+    }
+    return "";
+  });
+
+  if (rowIndex > -1) {
+    sheet.getRange(rowIndex, 1, 1, newRow.length).setValues([newRow]);
+  } else {
+    sheet.appendRow(newRow);
+  }
+  return { success: true };
+}
+
+/**
+ * Save Alert (Upsert based on ID)
+ */
+function saveAlert(alertData) {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ALERTS_SHEET_NAME);
+  if (!sheet) return { success: false, error: "Sheet 'Alerts' not found" };
+
+  // Headers for Alerts sheet:
+  const defaultHeaders = ["id", "patientId", "patientName", "type", "category", "severity", "severityClass", "status", "statusClass", "timestamp", "description", "notes"];
+  let headers = sheet.getRange(1, 1, 1, Math.max(sheet.getLastColumn(), 1)).getValues()[0];
+  
+  if (!headers || headers.length === 0 || headers[0] === "") {
+    sheet.getRange(1, 1, 1, defaultHeaders.length).setValues([defaultHeaders]);
+    headers = defaultHeaders;
+  }
+
+  const data = sheet.getDataRange().getValues();
+  const idIndex = 0; // Assume id is first column
+  let rowIndex = -1;
+  
+  for (let i = 1; i < data.length; i++) {
+    if (String(data[i][idIndex]) === String(alertData.id)) {
+      rowIndex = i + 1; // 1-based index for spreadsheet
+      break;
+    }
+  }
+
+  const notesValue = typeof alertData.notes === 'string' ? alertData.notes : JSON.stringify(alertData.notes || []);
+  const descValue = alertData.description || alertData.location || "";
+
+  const rowData = headers.map(h => {
+    if (h === "notes" || h === "note") return notesValue;
+    if (h === "description" || h === "location") return descValue;
+    if (alertData[h] !== undefined) {
+      return typeof alertData[h] === "boolean" ? String(alertData[h]) : alertData[h];
+    }
+    return "";
+  });
+
+  if (rowIndex > 0) {
+    sheet.getRange(rowIndex, 1, 1, rowData.length).setValues([rowData]);
+  } else {
+    sheet.appendRow(rowData);
+  }
+
+  return { success: true };
+}
+
+function deletePatient(patientId) {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(PATIENTS_SHEET_NAME);
+  if (!sheet) return;
+  const data = sheet.getDataRange().getValues();
+  for (let i = 1; i < data.length; i++) {
+    if (data[i][0] === patientId) {
+      sheet.deleteRow(i + 1); // +1 because sheet rows are 1-indexed
+      break;
+    }
+  }
+}
+
+/**
+ * ลบแถวใน Logs ที่เก่ากว่า LOG_RETENTION_DAYS วัน
+ * ตั้ง Time-trigger ให้รันฟังก์ชันนี้อัตโนมัติทุกวัน:
+ *   Apps Script → Triggers → + Add Trigger
+ *   → cleanupOldLogs → Time-driven → Day timer → Midnight to 1am
+ */
+function cleanupOldLogs() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(LOGS_SHEET_NAME);
+  if (!sheet) return;
+
+  const cutoff = new Date();
+  cutoff.setDate(cutoff.getDate() - LOG_RETENTION_DAYS);
+
+  const data = sheet.getDataRange().getValues();
+  if (data.length <= 1) return;
+
+  // ลบจากล่างขึ้นบนเพื่อไม่ให้ index เลื่อน
+  for (let i = data.length - 1; i >= 1; i--) {
+    const rowDate = new Date(data[i][0]); // column A = timestamp
+    if (rowDate < cutoff) {
+      sheet.deleteRow(i + 1);
+    }
+  }
+}
+```
+
+## ตั้ง Time-trigger สำหรับ cleanupOldLogs (แนะนำ)
+
+1. เปิด Apps Script Editor
+2. คลิก **Triggers** (ไอคอนนาฬิกา ด้านซ้าย)
+3. **+ Add Trigger**
+4. ตั้งค่าดังนี้:
+   - Function: `cleanupOldLogs`
+   - Event source: `Time-driven`
+   - Type: `Day timer`
+   - Time: `Midnight to 1am`
+5. Save
+
+
+
+

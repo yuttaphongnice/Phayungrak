@@ -1,0 +1,165 @@
+// Google Sheets Database Service
+
+// URL โหลดจาก .env (VITE_GOOGLE_SCRIPT_URL)
+const GOOGLE_SCRIPT_URL = import.meta.env.VITE_GOOGLE_SCRIPT_URL as string
+
+// ====================================================
+// Types
+// ====================================================
+
+export interface BleRow {
+    timestamp: string // ISO string
+    mac: string
+    temp: number
+    avg_bpm: number
+    fall: string
+    lat: number
+    lng: number
+}
+
+// ====================================================
+// Google Sheets API
+// ====================================================
+
+/** ดึงข้อมูล Log ย้อนหลัง (ค่าเริ่มต้น 7 วัน) จาก Google Sheets */
+export async function fetchBleRows(days = 7, mac?: string): Promise<BleRow[]> {
+    try {
+        const res = await fetch(GOOGLE_SCRIPT_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain' },
+            body: JSON.stringify({ 
+                type: 'getLogs',
+                days: days,
+                ...(mac ? { mac } : {})
+            }),
+        })
+        const text = await res.text()
+        return JSON.parse(text)
+    } catch (err) {
+        console.error('[GoogleSheets] fetchBleRows failed:', err)
+        return []
+    }
+}
+
+/** ดึงข้อมูลผู้ป่วย (Patients) ทั้งหมดจาก Google Sheets */
+export async function fetchPatientsFromSheets(): Promise<any[] | null> {
+    try {
+        const res = await fetch(GOOGLE_SCRIPT_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain' },
+            body: JSON.stringify({ type: 'getPatients' }),
+        })
+        const text = await res.text()
+        const data = JSON.parse(text)
+        return Array.isArray(data) ? data : null
+    } catch (err) {
+        console.error('[GoogleSheets] fetchPatients failed:', err)
+        return null
+    }
+}
+
+export async function fetchAlertsFromSheets(): Promise<any[] | null> {
+    try {
+        const res = await fetch(GOOGLE_SCRIPT_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain' },
+            body: JSON.stringify({ type: 'getAlerts' }),
+        })
+        const text = await res.text()
+        const data = JSON.parse(text)
+        return Array.isArray(data) ? data : null
+    } catch (err) {
+        console.error('[GoogleSheets] fetchAlerts failed:', err)
+        return null
+    }
+}
+
+/** บันทึกหรืออัปเดตโปรไฟล์ผู้ป่วยไปยัง Google Sheets */
+export async function savePatientToSheets(patient: any): Promise<boolean> {
+    try {
+        const res = await fetch(GOOGLE_SCRIPT_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain' },
+            body: JSON.stringify({
+                type: 'savePatient',
+                data: patient
+            }),
+        })
+        const result = await res.json()
+        return result.success === true
+    } catch (err) {
+        console.error('[GoogleSheets] savePatient failed:', err)
+        return false
+    }
+}
+
+/** ลบข้อมูลผู้ป่วยออกจาก Google Sheets */
+export async function deletePatientFromSheets(patientId: string): Promise<boolean> {
+    try {
+        const res = await fetch(GOOGLE_SCRIPT_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain' },
+            body: JSON.stringify({ type: 'deletePatient', id: patientId }),
+        })
+        const text = await res.text()
+        const result = JSON.parse(text)
+        return result.success === true
+    } catch (err) {
+        console.error('[GoogleSheets] deletePatient failed:', err)
+        return false
+    }
+}
+
+/** 
+ * ตรวจสอบ Login โดยไปเทียบกับ sheet admin_accounts ใน Apps Script 
+ */
+export async function loginToSheets(email: string, password: string): Promise<{
+    success: boolean
+    user?: { email: string; name: string; role?: string; status?: string }
+    error?: string
+}> {
+    try {
+        const res = await fetch(GOOGLE_SCRIPT_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain' },
+            body: JSON.stringify({ type: 'login', email, password }),
+        })
+        const text = await res.text()
+        const result = JSON.parse(text)
+        if (result.success === true) {
+            return {
+                success: true,
+                user: result.user || {
+                    email: email,
+                    name: result.name || '',
+                    role: result.role || '',
+                    status: result.status || 'active',
+                }
+            }
+        }
+        return { success: false, error: result.error || 'อีเมลหรือรหัสผ่านไม่ถูกต้อง' }
+    } catch (err) {
+        console.error('[GoogleSheets] login failed:', err)
+        return { success: false, error: 'เกิดข้อผิดพลาดในการเชื่อมต่อระบบ' }
+    }
+}
+
+/** 
+ * บันทึก Alert หรือข้อมูลการแก้ไข Alert ไป Sheets 
+ */
+export async function saveAlertToSheets(alertData: any): Promise<void> {
+    try {
+        const payload = {
+            ...alertData,
+            notes: alertData.notes ? JSON.stringify(alertData.notes) : '[]'
+        }
+        await fetch(GOOGLE_SCRIPT_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain' },
+            body: JSON.stringify({ type: 'saveAlert', data: payload }),
+        })
+    } catch (error) {
+        console.error('[GoogleSheets] Error saving alert:', error)
+    }
+}
+
