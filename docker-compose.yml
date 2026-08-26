@@ -6,8 +6,12 @@ services:
       args:
         VITE_GOOGLE_SCRIPT_URL: ${VITE_GOOGLE_SCRIPT_URL}
     container_name: phayungrak-dashboard
-    restart: always
+    restart: unless-stopped
     ports:
-      - "80:80"
+      - "13001:80"
     environment:
       - NODE_ENV=production
+    mem_limit: 256m
+    mem_reservation: 256m
+    cpus: 0.25
+

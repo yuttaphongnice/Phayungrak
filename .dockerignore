@@ -1,13 +1,45 @@
+# Dependency & Build output
 node_modules
 dist
+build
+.cache
+
+# Git & Version Control
 .git
 .gitignore
+
+# Environment & Secrets (สำคัญมาก)
+.env
+.env.*
+!.env.example
+
+# Editor & AI Tooling configs
 .vscode
+.idea
 .claude
 .codex
 .cursor
+.gemini
+.agents
 .impeccable
+
+# Docker configs (ไม่จำเป็นต้อง copy เข้าไปใน app directory)
+Dockerfile*
+docker-compose*.yml
+docker-compose*.yaml
+.dockerignore
+
+# Documentation
+*.md
+LICENSE
+
+# Logs
+*.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
-*.md
+pnpm-debug.log*
+
+# OS specific files
+.DS_Store
+Thumbs.db
