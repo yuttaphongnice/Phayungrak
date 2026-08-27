@@ -40,10 +40,14 @@ export function mapSheetsToAppState(
 
     if (remoteMapped.length > 0) {
         const localMap = new Map<string, Patient>(currentState.patients.map(p => [p.id, p]))
+        const remoteIds = new Set(remoteMapped.map(p => p.id))
         patients = remoteMapped.map(remote => {
             const local = localMap.get(remote.id)
             return local ? { ...local, ...remote } : remote
         })
+        // Keep locally-added patients that haven't synced to Sheets yet
+        const localOnly = currentState.patients.filter(p => !remoteIds.has(p.id))
+        if (localOnly.length > 0) patients = [...patients, ...localOnly]
     } else {
         patients = [...currentState.patients]
     }
@@ -166,8 +170,8 @@ export function mapSheetsToAppState(
                     let severityClass: 'critical' | 'warning' | 'info' = 'critical'
                     let description = `ระบบตรวจพบ: ${row.fall}`
 
-                    if (row.fall.includes('ผู้ป่วยล้ม') || row.fall.includes('ตกจากเตียง') || row.fall.includes('หกล้ม')) {
-                        alertType = 'ผู้ป่วยหกล้ม (Patient Fall Detected)'
+                    if (row.fall.includes('ผู้ป่วยล้ม')) {
+                        alertType = 'ผู้ป่วยล้ม (Patient Fall Detected)'
                         category = 'fall'
                         severity = 'ระดับวิกฤต (แดง)'
                         severityClass = 'critical'
@@ -279,7 +283,8 @@ export function mapSheetsToAppState(
                 label: `พิกัดล่าสุด: ${latestRow.lat.toFixed(4)}, ${latestRow.lng.toFixed(4)}`
             }
             patient.lastSync = latestRow.timestamp
-            patient.isActive = true
+            const diffMs = Date.now() - new Date(latestRow.timestamp).getTime()
+            patient.isActive = !isNaN(diffMs) && diffMs <= (10 * 60 * 1000)
             patients[patientIndex] = patient
         }
 

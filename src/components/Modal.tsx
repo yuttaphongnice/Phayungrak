@@ -64,7 +64,7 @@ export default function Modal({ isOpen, onClose, title, children, size = 'md' }:
                                 <X size={20} />
                             </button>
                         </div>
-                        <div className="px-6 py-4 max-h-[70vh] overflow-y-auto">
+                        <div className="px-6 py-4">
                             {children}
                         </div>
                     </motion.div>

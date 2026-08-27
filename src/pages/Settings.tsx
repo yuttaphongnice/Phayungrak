@@ -1,8 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Save, Settings as SettingsIcon, Heart, Thermometer, Info, ShieldCheck, Users, Activity, Database, CheckCircle2, XCircle, Loader2, RotateCcw, Wifi, LogOut, UserCheck } from 'lucide-react'
+import { Save, Settings as SettingsIcon, Heart, Thermometer, Info, ShieldCheck, Users, Activity, RotateCcw, LogOut, UserCheck } from 'lucide-react'
 import { useApp } from '../context/AppContext'
-import { fetchBleRows } from '../services/googleSheetsService'
 import { getUserInitials } from '../utils'
 
 const CLINICAL_DEFAULTS = {
@@ -14,10 +13,6 @@ export default function Settings() {
     const { state, dispatch, addToast } = useApp()
     const navigate = useNavigate()
     const [formData, setFormData] = useState(state.settings)
-
-    // ── Google Sheets State ──
-    const [sheetStatus, setSheetStatus] = useState<'idle' | 'loading' | 'ok' | 'error'>('idle')
-    const [sheetRowCount, setSheetRowCount] = useState<number | null>(null)
 
     const handleResetThresholds = () => {
         setFormData(prev => ({
@@ -66,22 +61,6 @@ export default function Settings() {
         setFormData(state.settings)
     }
 
-    // ── Google Sheets Handlers ──
-    const handleTestConnection = async () => {
-        setSheetStatus('loading')
-        setSheetRowCount(null)
-        const rows = await fetchBleRows()
-        if (Array.isArray(rows)) {
-            setSheetStatus('ok')
-            setSheetRowCount(rows.length)
-            addToast(`เชื่อมต่อสำเร็จ — พบข้อมูล ${rows.length} แถว`, 'success')
-        } else {
-            setSheetStatus('error')
-            addToast('เชื่อมต่อไม่สำเร็จ ตรวจสอบ URL อีกครั้ง', 'error')
-        }
-    }
-
-
     return (
         <div className="space-y-8 max-w-3xl mx-auto pb-24 mt-6">
             {/* Page Header */}
@@ -93,39 +72,39 @@ export default function Settings() {
             <div className="space-y-8">
                 {/* ── สถานะบัญชี & การเข้าสู่ระบบ ── */}
                 <section>
-                    <h3 className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest px-4 mb-2 flex items-center gap-1.5">
-                        <UserCheck size={14} /> บัญชีผู้ดูแลระบบ (Account Session)
+                    <h3 className="text-sm font-semibold text-slate-600 dark:text-slate-300 px-3 mb-2.5 flex items-center gap-2">
+                        <UserCheck size={16} className="text-indigo-500" /> บัญชีผู้ดูแลระบบ (Account Session)
                     </h3>
-                    <div className="bg-white/80 dark:bg-slate-800/80 backdrop-blur-sm border border-slate-200 dark:border-slate-700/80 rounded-[1.25rem] overflow-hidden shadow-sm">
-                        <div className="flex items-center justify-between px-5 py-4">
-                            <div className="flex items-center gap-3">
-                                <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold text-sm border border-indigo-100 dark:border-indigo-800/40">
+                    <div className="bg-white/80 dark:bg-slate-800/80 backdrop-blur-sm border border-slate-200 dark:border-slate-700/80 rounded-2xl overflow-hidden shadow-sm">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between px-5 py-4 gap-4">
+                            <div className="flex items-center gap-3.5">
+                                <div className="w-11 h-11 rounded-xl bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold text-sm border border-indigo-100 dark:border-indigo-800/40 shrink-0">
                                     {getUserInitials(state.settings.adminProfile.name, state.settings.adminProfile.email)}
                                 </div>
                                 <div>
-                                    <div className="flex items-center gap-2">
-                                        <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
                                             {state.settings.adminProfile.name || state.settings.adminProfile.email?.split('@')[0] || 'ผู้ใช้ระบบ'}
                                         </p>
                                         {state.settings.adminProfile.role && (
-                                            <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 text-[10px] font-bold">
+                                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 text-xs font-medium">
                                                 {state.settings.adminProfile.role}
                                             </span>
                                         )}
-                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold capitalize">
+                                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 text-xs font-medium capitalize">
                                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                                             {state.settings.adminProfile.status || 'active'}
                                         </span>
                                     </div>
-                                    <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">{state.settings.adminProfile.email}</p>
+                                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{state.settings.adminProfile.email}</p>
                                 </div>
                             </div>
                             <button
                                 type="button"
                                 onClick={handleLogout}
-                                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-900/20 hover:bg-rose-100 dark:hover:bg-rose-900/40 border border-rose-200 dark:border-rose-800/50 transition-colors"
+                                className="self-start sm:self-center flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-900/20 hover:bg-rose-100 dark:hover:bg-rose-900/40 border border-rose-200 dark:border-rose-800/50 transition-colors"
                             >
-                                <LogOut size={13} />
+                                <LogOut size={14} />
                                 ออกจากระบบ
                             </button>
                         </div>
@@ -134,52 +113,52 @@ export default function Settings() {
 
                 {/* ── เกณฑ์การแจ้งเตือนสัญญาณชีพ ── */}
                 <section>
-                    <div className="flex items-center justify-between px-4 mb-2">
-                        <h3 className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest flex items-center gap-1.5">
-                            <Activity size={14} /> เกณฑ์เตือนสุขภาพ (Health Thresholds)
+                    <div className="flex items-center justify-between px-3 mb-2.5">
+                        <h3 className="text-sm font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-2">
+                            <Activity size={16} className="text-indigo-500" /> เกณฑ์เตือนสุขภาพ (Health Thresholds)
                         </h3>
                         <button
                             onClick={handleResetThresholds}
-                            className="flex items-center gap-1.5 text-xs text-slate-400 dark:text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400 font-semibold transition-colors"
+                            className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 font-medium transition-colors"
                         >
-                            <RotateCcw size={12} />
+                            <RotateCcw size={13} />
                             คืนค่ามาตรฐาน
                         </button>
                     </div>
-                    <div className="bg-white/80 dark:bg-slate-800/80 backdrop-blur-sm border border-slate-200 dark:border-slate-700/80 rounded-[1.25rem] overflow-hidden shadow-sm">
+                    <div className="bg-white/80 dark:bg-slate-800/80 backdrop-blur-sm border border-slate-200 dark:border-slate-700/80 rounded-2xl overflow-hidden shadow-sm">
                         {/* Heart Rate — inline min/max */}
-                        <div className="px-4 py-3 bg-slate-50/50 dark:bg-slate-900/40 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest border-b border-slate-100 dark:border-slate-700/60 flex items-center gap-1.5">
-                            <Heart size={12} className="text-rose-400" /> อัตราการเต้นหัวใจ (Heart Rate)
+                        <div className="px-5 py-3 bg-slate-50/70 dark:bg-slate-900/40 text-xs font-semibold text-slate-700 dark:text-slate-300 border-b border-slate-100 dark:border-slate-700/60 flex items-center gap-2">
+                            <Heart size={14} className="text-rose-500" /> อัตราการเต้นหัวใจ (Heart Rate)
                         </div>
-                        <div className="px-4 py-4 flex items-center justify-between gap-4">
+                        <div className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                             <div className="flex-1">
-                                <p className="text-xs text-slate-500 dark:text-slate-400 mb-0.5">ช่วงปกติที่ยอมรับได้</p>
-                                <p className="text-[11px] text-slate-400 dark:text-slate-500">ระบบจะแจ้งเตือนเมื่อค่าอยู่นอกช่วงนี้</p>
+                                <p className="text-sm font-medium text-slate-700 dark:text-slate-200">ช่วงปกติที่ยอมรับได้</p>
+                                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">ระบบจะแจ้งเตือนเมื่อค่าอยู่นอกช่วงนี้</p>
                             </div>
-                            <div className="flex items-center gap-2 shrink-0">
+                            <div className="flex items-center gap-2.5 self-end sm:self-center shrink-0">
                                 <div className="flex flex-col items-center">
-                                    <span className="text-[10px] text-slate-400 mb-1">ต่ำสุด</span>
-                                    <div className="flex items-center gap-1 bg-rose-50 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-800/50 rounded-lg px-2 py-1.5">
+                                    <span className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">ต่ำสุด</span>
+                                    <div className="flex items-center gap-1.5 bg-rose-50 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-800/50 rounded-xl px-2.5 py-1.5">
                                         <input
                                             type="number"
                                             value={formData.heartRateThreshold.min}
                                             onChange={(e) => handleChange('heartRateThreshold', 'min', e.target.value)}
                                             className="w-12 text-center text-sm text-rose-600 dark:text-rose-400 font-bold bg-transparent outline-none"
                                         />
-                                        <span className="text-[10px] text-rose-400/70">BPM</span>
+                                        <span className="text-xs font-medium text-rose-500/80">BPM</span>
                                     </div>
                                 </div>
-                                <span className="text-slate-300 dark:text-slate-600 font-light mt-4">—</span>
+                                <span className="text-slate-300 dark:text-slate-600 font-light mt-5 text-sm">—</span>
                                 <div className="flex flex-col items-center">
-                                    <span className="text-[10px] text-slate-400 mb-1">สูงสุด</span>
-                                    <div className="flex items-center gap-1 bg-rose-50 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-800/50 rounded-lg px-2 py-1.5">
+                                    <span className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">สูงสุด</span>
+                                    <div className="flex items-center gap-1.5 bg-rose-50 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-800/50 rounded-xl px-2.5 py-1.5">
                                         <input
                                             type="number"
                                             value={formData.heartRateThreshold.max}
                                             onChange={(e) => handleChange('heartRateThreshold', 'max', e.target.value)}
                                             className="w-12 text-center text-sm text-rose-600 dark:text-rose-400 font-bold bg-transparent outline-none"
                                         />
-                                        <span className="text-[10px] text-rose-400/70">BPM</span>
+                                        <span className="text-xs font-medium text-rose-500/80">BPM</span>
                                     </div>
                                 </div>
                             </div>
@@ -188,79 +167,43 @@ export default function Settings() {
                         <div className="h-px bg-slate-100 dark:bg-slate-700/60" />
 
                         {/* Temperature — inline min/max */}
-                        <div className="px-4 py-3 bg-slate-50/50 dark:bg-slate-900/40 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest border-b border-slate-100 dark:border-slate-700/60 flex items-center gap-1.5">
-                            <Thermometer size={12} className="text-orange-400" /> อุณหภูมิร่างกาย (Temperature)
+                        <div className="px-5 py-3 bg-slate-50/70 dark:bg-slate-900/40 text-xs font-semibold text-slate-700 dark:text-slate-300 border-b border-slate-100 dark:border-slate-700/60 flex items-center gap-2">
+                            <Thermometer size={14} className="text-amber-500" /> อุณหภูมิร่างกาย (Temperature)
                         </div>
-                        <div className="px-4 py-4 flex items-center justify-between gap-4">
+                        <div className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                             <div className="flex-1">
-                                <p className="text-xs text-slate-500 dark:text-slate-400 mb-0.5">ช่วงปกติที่ยอมรับได้</p>
-                                <p className="text-[11px] text-slate-400 dark:text-slate-500">ระบบจะแจ้งเตือนเมื่อค่าอยู่นอกช่วงนี้</p>
+                                <p className="text-sm font-medium text-slate-700 dark:text-slate-200">ช่วงปกติที่ยอมรับได้</p>
+                                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">ระบบจะแจ้งเตือนเมื่อค่าอยู่นอกช่วงนี้</p>
                             </div>
-                            <div className="flex items-center gap-2 shrink-0">
+                            <div className="flex items-center gap-2.5 self-end sm:self-center shrink-0">
                                 <div className="flex flex-col items-center">
-                                    <span className="text-[10px] text-slate-400 mb-1">ต่ำสุด</span>
-                                    <div className="flex items-center gap-1 bg-orange-50 dark:bg-orange-900/20 border border-orange-200 dark:border-orange-800/50 rounded-lg px-2 py-1.5">
+                                    <span className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">ต่ำสุด</span>
+                                    <div className="flex items-center gap-1.5 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/50 rounded-xl px-2.5 py-1.5">
                                         <input
                                             type="number"
                                             step="0.1"
                                             value={formData.temperatureThreshold.min}
                                             onChange={(e) => handleChange('temperatureThreshold', 'min', e.target.value)}
-                                            className="w-12 text-center text-sm text-orange-600 dark:text-orange-400 font-bold bg-transparent outline-none"
+                                            className="w-12 text-center text-sm text-amber-600 dark:text-amber-400 font-bold bg-transparent outline-none"
                                         />
-                                        <span className="text-[10px] text-orange-400/70">°C</span>
+                                        <span className="text-xs font-medium text-amber-600/80">°C</span>
                                     </div>
                                 </div>
-                                <span className="text-slate-300 dark:text-slate-600 font-light mt-4">—</span>
+                                <span className="text-slate-300 dark:text-slate-600 font-light mt-5 text-sm">—</span>
                                 <div className="flex flex-col items-center">
-                                    <span className="text-[10px] text-slate-400 mb-1">สูงสุด</span>
-                                    <div className="flex items-center gap-1 bg-orange-50 dark:bg-orange-900/20 border border-orange-200 dark:border-orange-800/50 rounded-lg px-2 py-1.5">
+                                    <span className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">สูงสุด</span>
+                                    <div className="flex items-center gap-1.5 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/50 rounded-xl px-2.5 py-1.5">
                                         <input
                                             type="number"
                                             step="0.1"
                                             value={formData.temperatureThreshold.max}
                                             onChange={(e) => handleChange('temperatureThreshold', 'max', e.target.value)}
-                                            className="w-12 text-center text-sm text-orange-600 dark:text-orange-400 font-bold bg-transparent outline-none"
+                                            className="w-12 text-center text-sm text-amber-600 dark:text-amber-400 font-bold bg-transparent outline-none"
                                         />
-                                        <span className="text-[10px] text-orange-400/70">°C</span>
+                                        <span className="text-xs font-medium text-amber-600/80">°C</span>
                                     </div>
                                 </div>
                             </div>
-                        </div>
-                    </div>
-                </section>
-
-                {/* ── Google Sheets Integration ── */}
-                <section>
-                    <h3 className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest px-4 mb-2 flex items-center gap-1.5">
-                        <Database size={14} /> การเชื่อมต่อ Google Sheets
-                    </h3>
-                    <div className="bg-white/80 dark:bg-slate-800/80 backdrop-blur-sm border border-slate-200 dark:border-slate-700/80 rounded-[1.25rem] overflow-hidden shadow-sm">
-                        <div className="flex items-center justify-between px-4 py-3.5">
-                            <div>
-                                <p className="text-sm font-medium text-slate-700 dark:text-slate-300">ทดสอบการเชื่อมต่อ</p>
-                                {sheetStatus === 'idle' && (
-                                    <p className="text-xs text-slate-400 mt-0.5">ตรวจสอบว่าระบบเชื่อมต่อกับ Google Sheets ได้</p>
-                                )}
-                                {sheetStatus === 'ok' && sheetRowCount !== null && (
-                                    <p className="text-xs text-emerald-500 mt-0.5">✓ พบข้อมูล {sheetRowCount} แถวใน Sheet</p>
-                                )}
-                                {sheetStatus === 'error' && (
-                                    <p className="text-xs text-red-400 mt-0.5">✕ ไม่สามารถเชื่อมต่อได้ — ตรวจสอบ URL</p>
-                                )}
-                            </div>
-                            <button
-                                onClick={handleTestConnection}
-                                disabled={sheetStatus === 'loading'}
-                                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors disabled:opacity-50
-                                    bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400
-                                    hover:bg-indigo-100 dark:hover:bg-indigo-900/50"
-                            >
-                                {sheetStatus === 'loading' && <Loader2 size={13} className="animate-spin" />}
-                                {sheetStatus === 'ok' && <CheckCircle2 size={13} className="text-emerald-500" />}
-                                {sheetStatus === 'error' && <XCircle size={13} className="text-red-400" />}
-                                {sheetStatus === 'idle' && <Wifi size={13} />}
-                                ทดสอบ
-                            </button>
                         </div>
                     </div>
                 </section>
@@ -268,32 +211,32 @@ export default function Settings() {
 
                 {/* ── ข้อมูลระบบ (Read-only) ── */}
                 <section>
-                    <h3 className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest px-4 mb-2 flex items-center gap-1.5">
-                        <Info size={14} /> ข้อมูลระบบทั่วไป
+                    <h3 className="text-sm font-semibold text-slate-600 dark:text-slate-300 px-3 mb-2.5 flex items-center gap-2">
+                        <Info size={16} className="text-indigo-500" /> ข้อมูลระบบทั่วไป
                     </h3>
-                    <div className="bg-white/80 dark:bg-slate-800/80 backdrop-blur-sm border border-slate-200 dark:border-slate-700/80 rounded-[1.25rem] overflow-hidden shadow-sm">
-                        <div className="flex items-center justify-between px-4 py-3.5">
+                    <div className="bg-white/80 dark:bg-slate-800/80 backdrop-blur-sm border border-slate-200 dark:border-slate-700/80 rounded-2xl overflow-hidden shadow-sm">
+                        <div className="flex items-center justify-between px-5 py-3.5">
                             <div className="flex items-center gap-2.5 text-sm font-medium text-slate-700 dark:text-slate-300">
                                 <ShieldCheck size={16} className="text-indigo-500" />
                                 เวอร์ชันระบบ
                             </div>
-                            <span className="text-sm font-semibold text-slate-500 dark:text-slate-400">v1.0.0</span>
+                            <span className="text-sm font-semibold text-slate-600 dark:text-slate-400">v1.0.0</span>
                         </div>
-                        <div className="h-px bg-slate-100 dark:bg-slate-700/60 ml-10" />
-                        <div className="flex items-center justify-between px-4 py-3.5">
+                        <div className="h-px bg-slate-100 dark:bg-slate-700/60 ml-12" />
+                        <div className="flex items-center justify-between px-5 py-3.5">
                             <div className="flex items-center gap-2.5 text-sm font-medium text-slate-700 dark:text-slate-300">
                                 <Users size={16} className="text-indigo-500" />
                                 ผู้ใช้ในระบบ
                             </div>
-                            <span className="text-sm font-semibold text-slate-500 dark:text-slate-400">{state.patients.length} คน</span>
+                            <span className="text-sm font-semibold text-slate-600 dark:text-slate-400">{state.patients.length} คน</span>
                         </div>
-                        <div className="h-px bg-slate-100 dark:bg-slate-700/60 ml-10" />
-                        <div className="flex items-center justify-between px-4 py-3.5">
+                        <div className="h-px bg-slate-100 dark:bg-slate-700/60 ml-12" />
+                        <div className="flex items-center justify-between px-5 py-3.5">
                             <div className="flex items-center gap-2.5 text-sm font-medium text-slate-700 dark:text-slate-300">
                                 <SettingsIcon size={16} className="text-indigo-500" />
                                 อุปกรณ์ที่ผูกไว้
                             </div>
-                            <span className="text-sm font-semibold text-slate-500 dark:text-slate-400">{connectedDevices} เครื่อง</span>
+                            <span className="text-sm font-semibold text-slate-600 dark:text-slate-400">{connectedDevices} เครื่อง</span>
                         </div>
                     </div>
                 </section>

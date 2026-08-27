@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Search, Eye, Activity, MapPin, Info, Heart, Thermometer, ShieldAlert, User, X, ChevronRight } from 'lucide-react'
 import { useApp } from '../context/AppContext'
-import { timeAgo, calculateHealthScore } from '../utils'
+import { timeAgo, formatDateTime, calculateHealthScore, getPatientOnlineStatus } from '../utils'
 import { motion, Variants } from 'framer-motion'
 import Modal from '../components/Modal'
 import AddPatientModal from '../components/AddPatientModal'
@@ -17,6 +17,16 @@ export default function PatientList() {
     const [isAddModalOpen, setIsAddModalOpen] = useState(false)
     const isLoading = false
 
+    const patientStats = useMemo(() => {
+        let online = 0
+        let offline = 0
+        for (const p of state.patients) {
+            const st = getPatientOnlineStatus(p)
+            if (st.status === 'online') online++
+            else offline++
+        }
+        return { total: state.patients.length, online, offline }
+    }, [state.patients])
 
     const filtered = useMemo(() => {
         return state.patients.filter(p => {
@@ -24,8 +34,9 @@ export default function PatientList() {
                 const q = searchQuery.toLowerCase()
                 if (!p.name.toLowerCase().includes(q) && !p.id.toLowerCase().includes(q)) return false
             }
-            if (statusFilter === 'active' && !p.isActive) return false
-            if (statusFilter === 'offline' && p.isActive) return false
+            const st = getPatientOnlineStatus(p)
+            if (statusFilter === 'active' && st.status !== 'online') return false
+            if (statusFilter === 'offline' && st.status === 'online') return false
             return true
         })
     }, [state.patients, searchQuery, statusFilter])
@@ -70,14 +81,14 @@ export default function PatientList() {
                         </span>
                         <div className="flex flex-wrap gap-2">
                             {[
-                                { id: '', label: 'ทั้งหมด' },
-                                { id: 'active', label: 'ออนไลน์' },
-                                { id: 'offline', label: 'ออฟไลน์' }
+                                { id: '', label: `ทั้งหมด (${patientStats.total})` },
+                                { id: 'active', label: `ออนไลน์ (${patientStats.online})` },
+                                { id: 'offline', label: `ออฟไลน์ (${patientStats.offline})` }
                             ].map(tab => (
                                 <button
                                     key={tab.id}
                                     onClick={() => setStatusFilter(tab.id)}
-                                    className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all border ${statusFilter === tab.id
+                                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all border ${statusFilter === tab.id
                                         ? 'bg-slate-800 text-white border-slate-800 dark:bg-slate-200 dark:text-slate-900 dark:border-slate-200 shadow-sm'
                                         : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-500 hover:bg-slate-50 dark:hover:bg-slate-700'
                                         }`}
@@ -163,6 +174,7 @@ export default function PatientList() {
                         const avgTemp = tempData?.length ? (tempData.reduce((acc, curr) => acc + curr.temp, 0) / tempData.length).toFixed(1) : '-'
 
                         const alertCount = state.alerts.filter(a => a.patientId === patient.id && a.statusClass !== 'resolved').length
+                        const statusInfo = getPatientOnlineStatus(patient)
 
                         return (
                             <motion.div
@@ -210,14 +222,13 @@ export default function PatientList() {
                                             </div>
                                         </div>
 
-                                        {/* Online Status Badge */}
-                                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold shrink-0 ${
-                                            patient.isActive
-                                                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800/40'
-                                                : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400 border border-slate-200 dark:border-slate-700'
-                                        }`}>
-                                            <span className={`w-1.5 h-1.5 rounded-full ${patient.isActive ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
-                                            {patient.isActive ? 'ออนไลน์' : 'ออฟไลน์'}
+                                        {/* Online Status Badge with Last Sync */}
+                                        <span
+                                            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold shrink-0 border ${statusInfo.badgeBg} ${statusInfo.badgeText}`}
+                                            title={patient.lastSync ? `ซิงก์ล่าสุด: ${formatDateTime(patient.lastSync)}` : 'ไม่มีข้อมูลการเชื่อมต่อ'}
+                                        >
+                                            <span className={`w-1.5 h-1.5 rounded-full ${statusInfo.dotColor} ${statusInfo.pulse ? 'animate-pulse' : ''}`} />
+                                            {statusInfo.label}
                                         </span>
                                     </div>
 

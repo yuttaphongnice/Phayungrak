@@ -10,7 +10,7 @@ import { motion } from 'framer-motion'
 import HeartRateChart from '../components/HeartRateChart'
 import TemperatureChart from '../components/TemperatureChart'
 import { usePatientHealth, useApp } from '../context/AppContext'
-import { calculateHealthScore, timeAgo } from '../utils'
+import { calculateHealthScore, timeAgo, formatDateTime, getPatientOnlineStatus } from '../utils'
 import type { TimeRange, HeartRateEntry, TemperatureEntry } from '../types'
 import Skeleton from '../components/Skeleton'
 import PatientEditModal from '../components/PatientEditModal'
@@ -21,7 +21,7 @@ type ActiveTab = 'vitals' | 'alerts' | 'medical'
 // ── small reusable section label ──────────────────────────────────
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
-    <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500 px-1 mb-1">
+    <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 px-1 mb-1">
       {children}
     </p>
   )
@@ -33,6 +33,7 @@ export default function Dashboard() {
   const { state, dispatch } = useApp()
   const patient = state.patients.find(p => p.id === id)
   const health = usePatientHealth(patient?.id || '')
+  const statusInfo = useMemo(() => patient ? getPatientOnlineStatus(patient) : null, [patient])
 
   useEffect(() => {
     if (patient && state.selectedPatientId !== patient.id) {
@@ -115,7 +116,6 @@ export default function Dashboard() {
     a => a.patientId === patient.id && (a.category === 'fall' || a.category === 'emergency' || a.category === 'device' || a.type.includes('ล้ม')) && a.statusClass !== 'resolved'
   )
 
-  const scoreColor = healthScore >= 90 ? 'bg-emerald-600' : healthScore >= 70 ? 'bg-amber-500' : 'bg-red-600'
   const scoreRing = healthScore >= 90 ? 'stroke-emerald-300' : healthScore >= 70 ? 'stroke-amber-200' : 'stroke-red-300'
   const scoreText = healthScore >= 90 ? 'สุขภาพดีมาก' : healthScore >= 70 ? 'ต้องเฝ้าระวัง' : 'ต้องดูแลเป็นพิเศษ'
 
@@ -152,13 +152,15 @@ export default function Dashboard() {
             <span>กลับหน้ารายชื่อ</span>
           </motion.button>
 
-          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold ${patient.isActive
-              ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800/40'
-              : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-200 dark:border-slate-700'
-            }`}>
-            <span className={`w-1.5 h-1.5 rounded-full ${patient.isActive ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
-            {patient.isActive ? 'เชื่อมต่อแล้ว' : 'ออฟไลน์'}
-          </span>
+          {statusInfo && (
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${statusInfo.badgeBg} ${statusInfo.badgeText}`}
+              title={patient.lastSync ? `สัญญาณล่าสุด: ${formatDateTime(patient.lastSync)}` : 'ไม่มีข้อมูลการเชื่อมต่อ'}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${statusInfo.dotColor} ${statusInfo.pulse ? 'animate-pulse' : ''}`} />
+              {statusInfo.label}
+            </span>
+          )}
         </div>
 
         {/* ── Patient Identity Card ── */}
@@ -191,15 +193,15 @@ export default function Dashboard() {
           {/* Unified Health Status Card */}
           <div className="bg-white dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/60 rounded-2xl p-4 shadow-xs">
             <div className="flex items-center justify-between mb-3">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+              <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                 คะแนนสุขภาพ
               </span>
               <button
                 onClick={() => setIsScoreInfoOpen(true)}
-                className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 font-medium transition-colors"
+                className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 font-medium transition-colors"
                 aria-label="ดูเกณฑ์คะแนนสุขภาพ"
               >
-                <Info size={12} /> เกณฑ์ประเมิน
+                <Info size={13} /> เกณฑ์ประเมิน
               </button>
             </div>
 
@@ -230,22 +232,22 @@ export default function Dashboard() {
                     >
                       {healthScore}
                     </motion.span>
-                    <span className="text-[9px] font-semibold text-slate-400 uppercase mt-0.5">/ 100</span>
+                    <span className="text-[10px] font-semibold text-slate-400 uppercase mt-0.5">/ 100</span>
                   </div>
                 </div>
 
                 {/* Score Status Badge & Summary */}
                 <div className="flex flex-col justify-center min-w-0 flex-1">
-                  <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold w-fit ${healthScore >= 90
+                  <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold w-fit ${healthScore >= 90
                       ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
                       : healthScore >= 70
                         ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
                         : 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300'
                     }`}>
-                    {healthScore >= 90 ? <ShieldCheck size={13} /> : <AlertCircle size={13} />}
+                    {healthScore >= 90 ? <ShieldCheck size={14} /> : <AlertCircle size={14} />}
                     {scoreText}
                   </span>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5 leading-snug">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 leading-snug">
                     {healthScore >= 90
                       ? 'สัญญาณชีพอยู่ในเกณฑ์ปกติทั้งหมด'
                       : healthScore >= 70
@@ -258,22 +260,22 @@ export default function Dashboard() {
 
             {/* Quick 3-Pill Vitals Bar */}
             <div className="grid grid-cols-3 gap-2 mt-3 pt-3 border-t border-slate-100 dark:border-slate-700/60 text-center">
-              <div className="bg-slate-50 dark:bg-slate-900/40 rounded-xl p-2">
-                <p className="text-[10px] font-semibold text-slate-400 uppercase">หัวใจ</p>
-                <p className="text-sm font-bold text-slate-800 dark:text-slate-200 mt-0.5">{avgHR} <span className="text-[10px] font-normal text-slate-400">BPM</span></p>
+              <div className="bg-slate-50 dark:bg-slate-900/40 rounded-xl p-2.5">
+                <p className="text-xs font-medium text-slate-400 dark:text-slate-500">หัวใจ</p>
+                <p className="text-sm font-semibold text-slate-800 dark:text-slate-200 mt-0.5">{avgHR} <span className="text-xs font-normal text-slate-400">BPM</span></p>
               </div>
-              <div className="bg-slate-50 dark:bg-slate-900/40 rounded-xl p-2">
-                <p className="text-[10px] font-semibold text-slate-400 uppercase">อุณหภูมิ</p>
-                <p className="text-sm font-bold text-slate-800 dark:text-slate-200 mt-0.5">{avgTemp} <span className="text-[10px] font-normal text-slate-400">°C</span></p>
+              <div className="bg-slate-50 dark:bg-slate-900/40 rounded-xl p-2.5">
+                <p className="text-xs font-medium text-slate-400 dark:text-slate-500">อุณหภูมิ</p>
+                <p className="text-sm font-semibold text-slate-800 dark:text-slate-200 mt-0.5">{avgTemp} <span className="text-xs font-normal text-slate-400">°C</span></p>
               </div>
-              <div className={`rounded-xl p-2 transition-colors ${activeFallAlert?.severityClass === 'critical'
+              <div className={`rounded-xl p-2.5 transition-colors ${activeFallAlert?.severityClass === 'critical'
                   ? 'bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/40'
                   : activeFallAlert
                     ? 'bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/40'
                     : 'bg-slate-50 dark:bg-slate-900/40'
                 }`}>
-                <p className="text-[10px] font-semibold text-slate-400 uppercase">สถานะไม้เท้า</p>
-                <p className={`text-sm font-bold mt-0.5 truncate ${activeFallAlert?.severityClass === 'critical'
+                <p className="text-xs font-medium text-slate-400 dark:text-slate-500">สถานะไม้เท้า</p>
+                <p className={`text-sm font-semibold mt-0.5 truncate ${activeFallAlert?.severityClass === 'critical'
                     ? 'text-rose-600 dark:text-rose-400'
                     : activeFallAlert
                       ? 'text-amber-600 dark:text-amber-400'
@@ -292,11 +294,11 @@ export default function Dashboard() {
           </div>
 
           {/* Address & Contact Card */}
-          <div className="bg-white dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/60 rounded-2xl p-4 shadow-xs space-y-3 text-xs">
+          <div className="bg-white dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/60 rounded-2xl p-4 shadow-xs space-y-3">
             {/* Address */}
-            <div className="space-y-1.5 pb-2.5 border-b border-slate-100 dark:border-slate-700/60">
-              <div className="flex items-center gap-1.5 text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider text-[10px]">
-                <MapPin size={12} className="text-rose-500 shrink-0" />
+            <div className="space-y-1 pb-2.5 border-b border-slate-100 dark:border-slate-700/60">
+              <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 font-semibold text-xs">
+                <MapPin size={13} className="text-rose-500 shrink-0" />
                 <span>ที่อยู่ปัจจุบัน</span>
               </div>
               <p className="text-slate-700 dark:text-slate-200 text-xs leading-relaxed pl-4 font-medium">
@@ -305,24 +307,24 @@ export default function Dashboard() {
             </div>
 
             {/* Emergency Contact */}
-            <div className="space-y-1.5 pb-2.5 border-b border-slate-100 dark:border-slate-700/60">
+            <div className="space-y-1 pb-2.5 border-b border-slate-100 dark:border-slate-700/60">
               <div className="flex items-center justify-between">
-                <span className="flex items-center gap-1.5 text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider text-[10px]">
-                  <Phone size={12} className="text-emerald-500 shrink-0" />
+                <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 font-semibold text-xs">
+                  <Phone size={13} className="text-emerald-500 shrink-0" />
                   <span>ผู้ติดต่อฉุกเฉิน</span>
                 </span>
                 {patient.emergencyContact.relation && (
-                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-700/80 text-slate-600 dark:text-slate-300 font-semibold">
+                  <span className="text-xs px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-700/80 text-slate-600 dark:text-slate-300 font-medium">
                     {patient.emergencyContact.relation}
                   </span>
                 )}
               </div>
               <div className="flex items-center justify-between pl-4 pt-0.5">
                 <div className="min-w-0">
-                  <p className="font-semibold text-slate-800 dark:text-slate-200 truncate leading-tight">
+                  <p className="font-semibold text-slate-800 dark:text-slate-200 text-xs truncate leading-tight">
                     {patient.emergencyContact.name || '—'}
                   </p>
-                  <p className="text-[11px] text-slate-400 font-mono mt-0.5">
+                  <p className="text-xs text-slate-400 font-mono mt-0.5">
                     {patient.emergencyContact.phone || '—'}
                   </p>
                 </div>
@@ -332,20 +334,30 @@ export default function Dashboard() {
                     className="shrink-0 p-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-600 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/60 dark:text-emerald-300 transition-colors shadow-xs"
                     title="โทรหาผู้ติดต่อฉุกเฉิน"
                   >
-                    <Phone size={13} />
+                    <Phone size={14} />
                   </a>
                 )}
               </div>
             </div>
 
-            {/* Last Sync */}
-            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 pt-0.5">
-              <span className="flex items-center gap-1.5 font-medium text-[11px]">
-                <Clock size={12} className="text-indigo-500 shrink-0" /> อัปเดตล่าสุด
-              </span>
-              <span className="font-semibold text-slate-700 dark:text-slate-300 text-[11px]">
-                {timeAgo(patient.lastSync)}
-              </span>
+            {/* Device Info & Last Sync */}
+            <div className="space-y-1.5 pt-0.5">
+              <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
+                <span className="flex items-center gap-1.5 font-medium text-xs">
+                  <Activity size={13} className="text-indigo-500 shrink-0" /> รหัสอุปกรณ์
+                </span>
+                <span className="font-mono text-xs text-slate-700 dark:text-slate-300 font-semibold truncate max-w-[130px]" title={patient.deviceId || 'ไม่ได้ผูกอุปกรณ์'}>
+                  {patient.deviceId || '— ไม่ได้ผูก —'}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 pt-0.5">
+                <span className="flex items-center gap-1.5 font-medium text-xs">
+                  <Clock size={13} className="text-indigo-500 shrink-0" /> สัญญาณล่าสุด
+                </span>
+                <span className="font-semibold text-slate-700 dark:text-slate-300 text-xs" title={patient.lastSync ? formatDateTime(patient.lastSync) : ''}>
+                  {patient.lastSync ? timeAgo(patient.lastSync) : '—'}
+                </span>
+              </div>
             </div>
           </div>
 
@@ -398,7 +410,7 @@ export default function Dashboard() {
                   </span>
                   <span>{tab.label}</span>
                   {isAlertTab && unresolvedCount > 0 && (
-                    <span className="px-1.5 py-0.2 rounded-full text-[10px] font-extrabold bg-rose-500 text-white">
+                    <span className="px-1.5 py-0.5 rounded-full text-xs font-bold bg-rose-500 text-white leading-none">
                       {unresolvedCount}
                     </span>
                   )}
@@ -407,10 +419,17 @@ export default function Dashboard() {
             })}
           </div>
 
-          <div className="hidden sm:flex items-center gap-2 text-xs text-slate-400">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>อัปเดตแบบเรียลไทม์</span>
-          </div>
+          {statusInfo && (
+            <div className="hidden sm:flex items-center gap-2 text-xs">
+              <span className={`w-2 h-2 rounded-full ${statusInfo.dotColor} ${statusInfo.pulse ? 'animate-pulse' : ''}`} />
+              <span className="text-slate-600 dark:text-slate-300 font-medium">
+                {statusInfo.status === 'online' ? 'เชื่อมต่อสด (Live)' : statusInfo.label}
+              </span>
+              {patient.lastSync && (
+                <span className="text-slate-400 text-xs">· {timeAgo(patient.lastSync)}</span>
+              )}
+            </div>
+          )}
         </div>
 
         {/* ── Tab Content ── */}
@@ -439,7 +458,7 @@ export default function Dashboard() {
                           <h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm leading-tight">
                             อัตราการเต้นของหัวใจ
                           </h3>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
+                          <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
                             เกณฑ์ปกติ 60-100 BPM
                           </span>
                         </div>
@@ -494,7 +513,7 @@ export default function Dashboard() {
                           <h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm leading-tight">
                             อุณหภูมิในร่างกาย
                           </h3>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
+                          <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
                             เกณฑ์ปกติ 36.5-37.5 °C
                           </span>
                         </div>
@@ -547,7 +566,7 @@ export default function Dashboard() {
                     </div>
                     <div>
                       <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200 leading-tight">ตำแหน่งปัจจุบันของผู้ป่วย</h3>
-                      <p className="text-[11px] font-mono text-slate-400 dark:text-slate-500 mt-0.5">
+                      <p className="text-xs font-mono text-slate-400 dark:text-slate-500 mt-0.5">
                         พิกัด: {patient.location.lat.toFixed(6)}, {patient.location.lng.toFixed(6)}
                       </p>
                     </div>
@@ -603,10 +622,10 @@ export default function Dashboard() {
                 <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
                   <div className="flex items-center gap-2">
                     <ShieldAlert className="text-amber-500 shrink-0" size={22} />
-                    <h3 className="font-bold text-slate-800 dark:text-slate-200 text-lg">
+                    <h3 className="font-bold text-slate-800 dark:text-slate-200 text-base">
                       ประวัติการแจ้งเตือนของผู้ป่วย
                     </h3>
-                    <span className="text-xs px-2 py-0.5 rounded-full font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
+                    <span className="text-xs px-2.5 py-0.5 rounded-full font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
                       {patientAlerts.length}
                     </span>
                   </div>
@@ -640,7 +659,7 @@ export default function Dashboard() {
                     >
                       <span>ยังไม่จัดการ</span>
                       {unresolvedCount > 0 && (
-                        <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${alertStatusFilter === 'unresolved' ? 'bg-white/20 text-white' : 'bg-red-100 dark:bg-red-900/60 text-red-600 dark:text-red-300'}`}>
+                        <span className={`px-1.5 py-0.5 rounded-full text-xs font-bold leading-none ${alertStatusFilter === 'unresolved' ? 'bg-white/20 text-white' : 'bg-red-100 dark:bg-red-900/60 text-red-600 dark:text-red-300'}`}>
                           {unresolvedCount}
                         </span>
                       )}
@@ -675,20 +694,20 @@ export default function Dashboard() {
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2">
-                              <h4 className={`text-sm font-bold truncate ${alert.statusClass === 'resolved' ? 'text-slate-800 dark:text-slate-200' : 'text-red-700 dark:text-red-400'}`}>
+                              <h4 className={`text-sm font-semibold truncate ${alert.statusClass === 'resolved' ? 'text-slate-800 dark:text-slate-200' : 'text-red-700 dark:text-red-400'}`}>
                                 {alert.type}
                               </h4>
                             </div>
                             <p className={`text-xs mt-0.5 ${alert.statusClass === 'resolved' ? 'text-slate-500 dark:text-slate-400' : 'text-red-600 dark:text-red-300 font-medium'}`}>
                               {alert.description}
                             </p>
-                            <span className="text-[11px] text-slate-400 dark:text-slate-500 mt-1.5 flex items-center gap-1.5">
-                              <Clock size={11} /> {new Date(alert.timestamp).toLocaleString('th-TH')}
+                            <span className="text-xs text-slate-400 dark:text-slate-500 mt-1.5 flex items-center gap-1.5">
+                              <Clock size={12} /> {new Date(alert.timestamp).toLocaleString('th-TH')}
                             </span>
                           </div>
 
                           <div className="flex items-center gap-2 shrink-0 self-center">
-                            <span className={`px-2.5 py-0.5 text-[11px] font-semibold rounded-full border ${alert.statusClass === 'resolved'
+                            <span className={`px-2.5 py-0.5 text-xs font-semibold rounded-full border ${alert.statusClass === 'resolved'
                               ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/50'
                               : alert.statusClass === 'pending'
                                 ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/50'
@@ -703,7 +722,7 @@ export default function Dashboard() {
                     ))
                   ) : patientAlerts.length > 0 ? (
                     <div className="text-center py-8 text-slate-500 bg-slate-50/50 dark:bg-slate-900/20 rounded-xl border border-slate-100 dark:border-slate-800 border-dashed">
-                      <span className="text-sm font-medium block text-slate-400">
+                      <span className="text-xs font-medium block text-slate-400">
                         {alertStatusFilter === 'unresolved' ? 'ไม่มีรายการแจ้งเตือนที่ค้างดำเนินการ' : 'ไม่พบรายการตามตัวกรอง'}
                       </span>
                     </div>
@@ -764,7 +783,7 @@ export default function Dashboard() {
                     <div className="w-9 h-9 rounded-xl bg-indigo-100 dark:bg-indigo-900/30 flex items-center justify-center">
                       <Stethoscope className="text-indigo-500 dark:text-indigo-400" size={18} />
                     </div>
-                    <h3 className="font-bold text-slate-800 dark:text-slate-200">ข้อมูลทางการแพทย์</h3>
+                    <h3 className="font-bold text-slate-800 dark:text-slate-200 text-sm sm:text-base">ข้อมูลทางการแพทย์</h3>
                   </div>
                   <button
                     onClick={() => setMedicalModalOpen(true)}
@@ -775,57 +794,57 @@ export default function Dashboard() {
                 </div>
 
                 {/* Card body */}
-                <div className="p-8">
+                <div className="p-6 sm:p-7">
                   {isLoading ? (
                     <div className="space-y-4">
                       <Skeleton className="h-6 w-1/3" /><Skeleton className="h-4 w-1/2" />
                       <Skeleton className="h-6 w-1/4" /><Skeleton className="h-20 w-full" />
                     </div>
                   ) : (
-                    <div className="space-y-8 text-slate-700 dark:text-slate-300">
+                    <div className="space-y-6 text-slate-700 dark:text-slate-300">
 
                       {/* Conditions */}
                       <section>
-                        <h4 className="text-sm font-semibold text-rose-600 dark:text-rose-400 flex items-center gap-2 mb-3">
-                          <Activity size={16} />
+                        <h4 className="text-xs font-semibold uppercase tracking-wider text-rose-600 dark:text-rose-400 flex items-center gap-2 mb-2.5">
+                          <Activity size={15} />
                           โรคประจำตัว
                         </h4>
                         {patient.medical.conditions.length > 0 ? (
-                          <ul className="list-disc list-inside space-y-1.5 ml-1 text-[15px] leading-relaxed">
+                          <ul className="list-disc list-inside space-y-1 ml-1 text-sm leading-relaxed">
                             {patient.medical.conditions.map((c: string, i: number) => (
                               <li key={i}>{c}</li>
                             ))}
                           </ul>
                         ) : (
-                          <p className="text-sm text-slate-500 italic ml-1">— ไม่มีข้อมูลโรคประจำตัว —</p>
+                          <p className="text-xs text-slate-500 italic ml-1">— ไม่มีข้อมูลโรคประจำตัว —</p>
                         )}
                       </section>
 
                       {/* Allergies */}
                       <section>
-                        <h4 className="text-sm font-semibold text-orange-600 dark:text-orange-400 flex items-center gap-2 mb-3">
-                          <AlertCircle size={16} />
+                        <h4 className="text-xs font-semibold uppercase tracking-wider text-orange-600 dark:text-orange-400 flex items-center gap-2 mb-2.5">
+                          <AlertCircle size={15} />
                           ประวัติการแพ้
                         </h4>
                         {patient.medical.allergies.length > 0 ? (
-                          <ul className="list-disc list-inside space-y-1.5 ml-1 text-[15px] leading-relaxed">
+                          <ul className="list-disc list-inside space-y-1 ml-1 text-sm leading-relaxed">
                             {patient.medical.allergies.map((a: string, i: number) => (
                               <li key={i}>{a}</li>
                             ))}
                           </ul>
                         ) : (
-                          <p className="text-sm text-slate-500 italic ml-1">— ไม่มีประวัติการแพ้ —</p>
+                          <p className="text-xs text-slate-500 italic ml-1">— ไม่มีประวัติการแพ้ —</p>
                         )}
                       </section>
 
                       {/* Medications */}
                       <section>
-                        <h4 className="text-sm font-semibold text-teal-600 dark:text-teal-400 flex items-center gap-2 mb-3">
-                          <Pill size={16} />
+                        <h4 className="text-xs font-semibold uppercase tracking-wider text-teal-600 dark:text-teal-400 flex items-center gap-2 mb-2.5">
+                          <Pill size={15} />
                           ยาที่ใช้ประจำ
                         </h4>
                         {patient.medical.medications.length > 0 ? (
-                          <ul className="list-disc list-inside space-y-1.5 ml-1 text-[15px] leading-relaxed">
+                          <ul className="list-disc list-inside space-y-1 ml-1 text-sm leading-relaxed">
                             {patient.medical.medications.slice(0, 10).map((med: string, i: number) => (
                               <li key={i}>{med}</li>
                             ))}
@@ -833,7 +852,7 @@ export default function Dashboard() {
                               <li className="list-none mt-2">
                                 <button
                                   onClick={() => setMedicalModalOpen(true)}
-                                  className="text-indigo-600 dark:text-indigo-400 text-sm font-medium hover:underline"
+                                  className="text-indigo-600 dark:text-indigo-400 text-xs font-medium hover:underline"
                                 >
                                   + ดูรายการยาเพิ่มเติมอีก {patient.medical.medications.length - 10} รายการ
                                 </button>
@@ -841,19 +860,19 @@ export default function Dashboard() {
                             )}
                           </ul>
                         ) : (
-                          <p className="text-sm text-slate-500 italic ml-1">— ไม่มีข้อมูลการใช้ยา —</p>
+                          <p className="text-xs text-slate-500 italic ml-1">— ไม่มีข้อมูลการใช้ยา —</p>
                         )}
                       </section>
 
                       {/* Notes */}
                       {patient.medical.notes && (
                         <section className="pt-2 border-t border-slate-100 dark:border-slate-800">
-                          <h4 className="text-sm font-semibold text-blue-600 dark:text-blue-400 flex items-center gap-2 mb-3 mt-4">
-                            <FileText size={16} />
+                          <h4 className="text-xs font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400 flex items-center gap-2 mb-2.5 mt-3">
+                            <FileText size={15} />
                             ข้อควรระวัง / หมายเหตุ
                           </h4>
-                          <div className="bg-slate-50/50 dark:bg-slate-800/30 rounded-lg p-4 border border-slate-100 dark:border-slate-800">
-                            <p className="text-[15px] leading-relaxed whitespace-pre-wrap">
+                          <div className="bg-slate-50/70 dark:bg-slate-800/40 rounded-xl p-4 border border-slate-100 dark:border-slate-800">
+                            <p className="text-sm leading-relaxed whitespace-pre-wrap text-slate-700 dark:text-slate-300">
                               {patient.medical.notes}
                             </p>
                           </div>

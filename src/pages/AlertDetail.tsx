@@ -29,7 +29,7 @@ import {
 } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useApp } from '../context/AppContext'
-import { timeAgo } from '../utils'
+import { timeAgo, getPatientOnlineStatus } from '../utils'
 import type { StatusClass } from '../types'
 import { saveAlertToSheets } from '../services/googleSheetsService'
 
@@ -572,10 +572,18 @@ export default function AlertDetail() {
 
               <div className="flex justify-between items-center py-2 border-b border-slate-100 dark:border-slate-800">
                 <span className="text-slate-500 dark:text-slate-400">การเชื่อมต่อ</span>
-                <span className={`font-semibold flex items-center gap-1.5 ${patient?.deviceId ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}`}>
-                  <span className={`w-2 h-2 rounded-full ${patient?.deviceId ? 'bg-emerald-500 animate-ping' : 'bg-slate-400'}`} />
-                  {patient?.deviceId ? 'ออนไลน์ (เชื่อมต่อแล้ว)' : 'ยังไม่ผูกอุปกรณ์'}
-                </span>
+                {(() => {
+                  const st = getPatientOnlineStatus(patient || {})
+                  return (
+                    <span className={`font-semibold flex items-center gap-1.5 ${st.colorClass}`}>
+                      <span className={`w-2 h-2 rounded-full ${st.dotColor} ${st.pulse ? 'animate-ping' : ''}`} />
+                      {st.label}
+                      {patient?.lastSync && (
+                        <span className="text-slate-400 dark:text-slate-500 font-normal ml-1">· {st.timeAgoText}</span>
+                      )}
+                    </span>
+                  )
+                })()}
               </div>
 
               <div className="flex justify-between items-center py-2">

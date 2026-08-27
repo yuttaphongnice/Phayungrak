@@ -87,3 +87,101 @@ export function formatDateTime(isoString: string): string {
     })
 }
 
+export type DeviceOnlineStatus = 'online' | 'idle' | 'offline'
+
+export interface DeviceStatusInfo {
+    status: DeviceOnlineStatus
+    label: string
+    colorClass: string
+    badgeBg: string
+    badgeText: string
+    dotColor: string
+    pulse: boolean
+    timeAgoText: string
+}
+
+export function getPatientOnlineStatus(patient: { deviceId?: string; lastSync?: string; isActive?: boolean }, timeoutMinutes: number = 10): DeviceStatusInfo {
+    if (!patient.deviceId) {
+        return {
+            status: 'offline',
+            label: 'ยังไม่ผูกอุปกรณ์',
+            colorClass: 'text-slate-400',
+            badgeBg: 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700',
+            badgeText: 'text-slate-500 dark:text-slate-400',
+            dotColor: 'bg-slate-400',
+            pulse: false,
+            timeAgoText: 'ไม่มีอุปกรณ์'
+        }
+    }
+
+    if (!patient.lastSync) {
+        return {
+            status: 'offline',
+            label: 'ออฟไลน์',
+            colorClass: 'text-slate-400',
+            badgeBg: 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700',
+            badgeText: 'text-slate-500 dark:text-slate-400',
+            dotColor: 'bg-slate-400',
+            pulse: false,
+            timeAgoText: 'ไม่พบสัญญาณ'
+        }
+    }
+
+    const lastTime = new Date(patient.lastSync).getTime()
+    if (isNaN(lastTime)) {
+        return {
+            status: 'offline',
+            label: 'ออฟไลน์',
+            colorClass: 'text-slate-400',
+            badgeBg: 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700',
+            badgeText: 'text-slate-500 dark:text-slate-400',
+            dotColor: 'bg-slate-400',
+            pulse: false,
+            timeAgoText: 'ไม่พบสัญญาณ'
+        }
+    }
+
+    const diffMinutes = (Date.now() - lastTime) / (60 * 1000)
+
+    // Online if synced within timeoutMinutes (default 10 mins)
+    if (diffMinutes <= timeoutMinutes) {
+        return {
+            status: 'online',
+            label: 'ออนไลน์',
+            colorClass: 'text-emerald-500',
+            badgeBg: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 border-emerald-200/60 dark:border-emerald-800/40',
+            badgeText: 'text-emerald-700 dark:text-emerald-300',
+            dotColor: 'bg-emerald-500',
+            pulse: true,
+            timeAgoText: timeAgo(patient.lastSync)
+        }
+    }
+
+    // Idle if between timeoutMinutes and 60 mins
+    if (diffMinutes <= 60) {
+        return {
+            status: 'idle',
+            label: 'สัญญาณขาดหาย',
+            colorClass: 'text-amber-500',
+            badgeBg: 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 border-amber-200/60 dark:border-amber-800/40',
+            badgeText: 'text-amber-700 dark:text-amber-300',
+            dotColor: 'bg-amber-500',
+            pulse: false,
+            timeAgoText: `${Math.floor(diffMinutes)} นาทีที่แล้ว`
+        }
+    }
+
+    // Offline if more than 60 mins
+    return {
+        status: 'offline',
+        label: 'ออฟไลน์',
+        colorClass: 'text-slate-400',
+        badgeBg: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400 border-slate-200 dark:border-slate-700',
+        badgeText: 'text-slate-500 dark:text-slate-400',
+        dotColor: 'bg-slate-400',
+        pulse: false,
+        timeAgoText: timeAgo(patient.lastSync)
+    }
+}
+
+

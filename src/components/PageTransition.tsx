@@ -4,22 +4,19 @@ import { ReactNode } from 'react'
 const pageVariants = {
     initial: {
         opacity: 0,
-        y: 20, // Slide up slightly from the bottom
     },
     in: {
         opacity: 1,
-        y: 0,
     },
     out: {
         opacity: 0,
-        y: -20, // Slide up slightly when leaving
     },
 }
 
 const pageTransition: Transition = {
     type: 'tween',
     ease: 'easeInOut',
-    duration: 0.3,
+    duration: 0.18,
 }
 
 export default function PageTransition({ children }: { children: ReactNode }) {
@@ -30,7 +27,7 @@ export default function PageTransition({ children }: { children: ReactNode }) {
             exit="out"
             variants={pageVariants}
             transition={pageTransition}
-            className="w-full h-full"
+            className="w-full h-full overflow-hidden"
         >
             {children}
         </motion.div>

@@ -202,42 +202,35 @@ export default function AlertManagement() {
         </div>
 
         {/* Date Filter (Shown only in Resolved tab) */}
-        <AnimatePresence>
-          {activeTab === 'resolved' && (
-            <motion.div
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              className="flex flex-wrap items-center gap-4 overflow-hidden"
-            >
-              <div className="flex items-center gap-2">
-                <Calendar size={18} className="text-gray-500" />
-                <span className="text-sm font-medium text-gray-700 dark:text-gray-300">ตัวกรองวันที่:</span>
-              </div>
-              <input
-                type="date"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-                className="px-3 py-1.5 text-sm border rounded-lg dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300"
-              />
-              <span className="text-gray-500 text-sm">ถึง</span>
-              <input
-                type="date"
-                value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
-                className="px-3 py-1.5 text-sm border rounded-lg dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300"
-              />
-              {(startDate || endDate) && (
-                <button
-                  onClick={() => { setStartDate(''); setEndDate(''); }}
-                  className="text-sm text-indigo-600 hover:text-indigo-800 font-medium"
-                >
-                  ลดตัวกรอง
-                </button>
-              )}
-            </motion.div>
-          )}
-        </AnimatePresence>
+        {activeTab === 'resolved' && (
+          <div className="flex flex-wrap items-center gap-3 pt-1 pb-1">
+            <div className="flex items-center gap-2">
+              <Calendar size={16} className="text-gray-500" />
+              <span className="text-xs font-semibold text-gray-700 dark:text-gray-300">ตัวกรองวันที่:</span>
+            </div>
+            <input
+              type="date"
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+              className="px-3 py-1.5 text-xs border rounded-xl dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300 outline-none focus:ring-1 focus:ring-indigo-500"
+            />
+            <span className="text-gray-500 text-xs">ถึง</span>
+            <input
+              type="date"
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
+              className="px-3 py-1.5 text-xs border rounded-xl dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300 outline-none focus:ring-1 focus:ring-indigo-500"
+            />
+            {(startDate || endDate) && (
+              <button
+                onClick={() => { setStartDate(''); setEndDate(''); }}
+                className="text-xs text-indigo-600 hover:text-indigo-800 font-semibold"
+              >
+                ล้างตัวกรองวันที่
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Secondary Filters (Quick Tabs) */}
         <div className="flex items-center gap-3 pt-1 pb-2">
@@ -276,106 +269,95 @@ export default function AlertManagement() {
               </tr>
             </thead>
             <tbody className="divide-y divide-white/40 dark:divide-slate-700/50">
-              <AnimatePresence mode="wait">
-                {paginated.length > 0 ? (
-                  paginated.map(alert => (
-                    <motion.tr
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -10 }}
-                      transition={{ duration: 0.2 }}
-                      key={alert.id}
-                      className="hover:bg-indigo-50/30 dark:hover:bg-indigo-900/20 transition-colors"
-                    >
-                      <td className="px-6 py-4">
-                        <div>
-                          <p className="font-medium text-gray-800 dark:text-gray-100">{alert.patientName}</p>
-                          <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">{formatDateTime(alert.timestamp)}</p>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4 text-sm text-gray-700 dark:text-gray-300">{alert.type}</td>
-                      <td className="px-6 py-4">
-                        <span
-                          className={`px-3 py-1 rounded-full text-xs font-medium ${alert.severityClass === 'critical'
-                            ? 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400'
-                            : alert.severityClass === 'warning'
-                              ? 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-400'
-                              : 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400'
-                            }`}
-                        >
-                          {alert.severity}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4">
-                        <span
-                          className={`px-3 py-1 rounded-full text-xs font-medium ${alert.statusClass === 'unresolved'
-                            ? 'bg-red-50 dark:bg-red-900/40 text-red-700 dark:text-red-400 border border-red-200 dark:border-red-800'
-                            : alert.statusClass === 'resolved'
-                              ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'
-                              : 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-400'
-                            }`}
-                        >
-                          {alert.status}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 text-sm text-gray-500 dark:text-gray-400">{timeAgo(alert.timestamp)}</td>
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-2">
-                          {/* Acknowledge — shown only for unresolved alerts */}
-                          {alert.statusClass === 'unresolved' && (
-                            <button
-                              onClick={() => handleAcknowledge(alert.id)}
-                              title="รับเรื่อง (Acknowledge)"
-                              aria-label={`รับเรื่อง ${alert.id}`}
-                              className="flex items-center gap-1.5 text-sm font-medium text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 hover:bg-amber-100 dark:hover:bg-amber-900/40 border border-amber-200 dark:border-amber-800/50 px-3 py-1.5 rounded-lg transition-colors"
-                            >
-                              <Clock size={15} />
-                              รับเรื่อง
-                            </button>
-                          )}
-                          {/* Quick resolve — shown only for pending alerts */}
-                          {alert.statusClass === 'pending' && (
-                            <button
-                              onClick={() => handleQuickResolve(alert.id)}
-                              title="ปิดงาน (Resolve)"
-                              aria-label={`จัดการแจ้งเตือน ${alert.id}`}
-                              className="flex items-center gap-1.5 text-sm font-medium text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/20 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 border border-emerald-200 dark:border-emerald-800/50 px-3 py-1.5 rounded-lg transition-colors"
-                            >
-                              <CheckCircle size={15} />
-                              ปิดงาน
-                            </button>
-                          )}
-                          {/* Detail page */}
-                          <button
-                            onClick={() => navigate(`/alerts/${alert.id}`)}
-                            className="text-white text-sm font-medium flex items-center gap-1.5 bg-indigo-500 hover:bg-indigo-600 px-3 py-1.5 rounded-lg transition-colors shadow-sm"
-                          >
-                            <Eye size={16} />
-                            รายละเอียด
-                          </button>
-                        </div>
-                      </td>
-                    </motion.tr>
-                  ))
-                ) : (
-                  <motion.tr
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    key="empty-state"
+              {paginated.length > 0 ? (
+                paginated.map(alert => (
+                  <tr
+                    key={alert.id}
+                    className="hover:bg-indigo-50/30 dark:hover:bg-indigo-900/20 transition-colors"
                   >
-                    <td colSpan={6} className="px-6 py-16 text-center">
-                      <div className="flex flex-col items-center gap-3">
-                        <div className="w-14 h-14 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
-                          <CheckCircle size={28} className="text-slate-400 dark:text-slate-500" />
-                        </div>
-                        <p className="font-semibold text-slate-600 dark:text-slate-300">ไม่พบการแจ้งเตือน</p>
-                        <p className="text-sm text-slate-400 dark:text-slate-500">ลองเปลี่ยนตัวกรองหรือคำค้นหา</p>
+                    <td className="px-6 py-4">
+                      <div>
+                        <p className="font-medium text-gray-800 dark:text-gray-100">{alert.patientName}</p>
+                        <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">{formatDateTime(alert.timestamp)}</p>
                       </div>
                     </td>
-                  </motion.tr>
-                )}
-              </AnimatePresence>
+                    <td className="px-6 py-4 text-sm text-gray-700 dark:text-gray-300">{alert.type}</td>
+                    <td className="px-6 py-4">
+                      <span
+                        className={`px-3 py-1 rounded-full text-xs font-medium ${alert.severityClass === 'critical'
+                          ? 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400'
+                          : alert.severityClass === 'warning'
+                            ? 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-400'
+                            : 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400'
+                          }`}
+                      >
+                        {alert.severity}
+                      </span>
+                    </td>
+                    <td className="px-6 py-4">
+                      <span
+                        className={`px-3 py-1 rounded-full text-xs font-medium ${alert.statusClass === 'unresolved'
+                          ? 'bg-red-50 dark:bg-red-900/40 text-red-700 dark:text-red-400 border border-red-200 dark:border-red-800'
+                          : alert.statusClass === 'resolved'
+                            ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'
+                            : 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-400'
+                          }`}
+                      >
+                        {alert.status}
+                      </span>
+                    </td>
+                    <td className="px-6 py-4 text-sm text-gray-500 dark:text-gray-400">{timeAgo(alert.timestamp)}</td>
+                    <td className="px-6 py-4">
+                      <div className="flex items-center gap-2">
+                        {/* Acknowledge — shown only for unresolved alerts */}
+                        {alert.statusClass === 'unresolved' && (
+                          <button
+                            onClick={() => handleAcknowledge(alert.id)}
+                            title="รับเรื่อง (Acknowledge)"
+                            aria-label={`รับเรื่อง ${alert.id}`}
+                            className="flex items-center gap-1.5 text-sm font-medium text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 hover:bg-amber-100 dark:hover:bg-amber-900/40 border border-amber-200 dark:border-amber-800/50 px-3 py-1.5 rounded-lg transition-colors"
+                          >
+                            <Clock size={15} />
+                            รับเรื่อง
+                          </button>
+                        )}
+                        {/* Quick resolve — shown only for pending alerts */}
+                        {alert.statusClass === 'pending' && (
+                          <button
+                            onClick={() => handleQuickResolve(alert.id)}
+                            title="ปิดงาน (Resolve)"
+                            aria-label={`จัดการแจ้งเตือน ${alert.id}`}
+                            className="flex items-center gap-1.5 text-sm font-medium text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/20 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 border border-emerald-200 dark:border-emerald-800/50 px-3 py-1.5 rounded-lg transition-colors"
+                          >
+                            <CheckCircle size={15} />
+                            ปิดงาน
+                          </button>
+                        )}
+                        {/* Detail page */}
+                        <button
+                          onClick={() => navigate(`/alerts/${alert.id}`)}
+                          className="text-white text-sm font-medium flex items-center gap-1.5 bg-indigo-500 hover:bg-indigo-600 px-3 py-1.5 rounded-lg transition-colors shadow-sm"
+                        >
+                          <Eye size={16} />
+                          รายละเอียด
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                <tr key="empty-state">
+                  <td colSpan={6} className="px-6 py-16 text-center">
+                    <div className="flex flex-col items-center gap-3">
+                      <div className="w-14 h-14 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
+                        <CheckCircle size={28} className="text-slate-400 dark:text-slate-500" />
+                      </div>
+                      <p className="font-semibold text-slate-600 dark:text-slate-300">ไม่พบการแจ้งเตือน</p>
+                      <p className="text-sm text-slate-400 dark:text-slate-500">ลองเปลี่ยนตัวกรองหรือคำค้นหา</p>
+                    </div>
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
