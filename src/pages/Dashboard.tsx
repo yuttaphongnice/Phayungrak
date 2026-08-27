@@ -131,17 +131,15 @@ export default function Dashboard() {
   const dash = (healthScore / 100) * circ
 
   return (
-    <div className="flex flex-col lg:flex-row h-[calc(100vh-4rem)] overflow-hidden -m-6">
+    <div className="flex flex-col lg:flex-row gap-6 items-start">
 
       {/* ═══════════════════════════════════════════
           LEFT PANEL
       ═══════════════════════════════════════════ */}
-      <aside className="w-full lg:w-[320px] shrink-0 overflow-y-auto flex flex-col
-                        border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800
-                        bg-slate-50/50 dark:bg-slate-900/30 backdrop-blur-xl z-10">
+      <aside className="w-full lg:w-[320px] shrink-0 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 space-y-4 shadow-sm">
 
         {/* ── Top bar: Back & Quick Actions ── */}
-        <div className="flex items-center justify-between px-5 pt-5 pb-3 shrink-0">
+        <div className="flex items-center justify-between pb-1">
           <motion.button
             whileHover={{ x: -2 }} whileTap={{ scale: 0.96 }}
             onClick={() => navigate('/')}
@@ -164,7 +162,7 @@ export default function Dashboard() {
         </div>
 
         {/* ── Patient Identity Card ── */}
-        <div className="flex flex-col items-center text-center px-5 pt-1 pb-4 shrink-0 relative">
+        <div className="flex flex-col items-center text-center pt-1 pb-2 relative">
           {isLoading ? (
             <div className="flex flex-col items-center gap-3 animate-pulse w-full">
               <Skeleton className="w-20 h-20 rounded-2xl" />
@@ -187,220 +185,213 @@ export default function Dashboard() {
           )}
         </div>
 
-        {/* ── Content Sections ── */}
-        <div className="flex flex-col gap-4 px-5 pb-5">
+        {/* ── Unified Health Status Card ── */}
+        <div className="bg-slate-50/70 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/60 rounded-2xl p-4 shadow-xs">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+              คะแนนสุขภาพ
+            </span>
+            <button
+              onClick={() => setIsScoreInfoOpen(true)}
+              className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 font-medium transition-colors"
+              aria-label="ดูเกณฑ์คะแนนสุขภาพ"
+            >
+              <Info size={13} /> เกณฑ์ประเมิน
+            </button>
+          </div>
 
-          {/* Unified Health Status Card */}
-          <div className="bg-white dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/60 rounded-2xl p-4 shadow-xs">
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                คะแนนสุขภาพ
-              </span>
-              <button
-                onClick={() => setIsScoreInfoOpen(true)}
-                className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 font-medium transition-colors"
-                aria-label="ดูเกณฑ์คะแนนสุขภาพ"
-              >
-                <Info size={13} /> เกณฑ์ประเมิน
-              </button>
-            </div>
-
-            {isLoading ? (
-              <Skeleton className="h-28 rounded-xl" />
-            ) : (
-              <div className="flex items-center gap-4">
-                {/* SVG Gauge */}
-                <div className="relative w-20 h-20 shrink-0">
-                  <svg className="w-full h-full -rotate-90" viewBox="0 0 90 90">
-                    <circle cx="45" cy="45" r={radius} fill="none" strokeWidth="7" className="stroke-slate-100 dark:stroke-slate-700" />
-                    <circle
-                      cx="45" cy="45" r={radius} fill="none"
-                      className={scoreRing}
-                      strokeWidth="7"
-                      strokeLinecap="round"
-                      strokeDasharray={`${dash} ${circ}`}
-                      style={{ transition: 'stroke-dasharray 0.6s cubic-bezier(0.4, 0, 0.2, 1)' }}
-                    />
-                  </svg>
-                  <div className="absolute inset-0 flex flex-col items-center justify-center">
-                    <motion.span
-                      initial={{ scale: 0.7, opacity: 0 }}
-                      animate={{ scale: 1, opacity: 1 }}
-                      transition={{ duration: 0.4 }}
-                      className={`text-2xl font-black leading-none tracking-tight ${healthScore >= 90 ? 'text-emerald-500' : healthScore >= 70 ? 'text-amber-500' : 'text-red-500'
-                        }`}
-                    >
-                      {healthScore}
-                    </motion.span>
-                    <span className="text-[10px] font-semibold text-slate-400 uppercase mt-0.5">/ 100</span>
-                  </div>
-                </div>
-
-                {/* Score Status Badge & Summary */}
-                <div className="flex flex-col justify-center min-w-0 flex-1">
-                  <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold w-fit ${healthScore >= 90
-                      ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
-                      : healthScore >= 70
-                        ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
-                        : 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300'
-                    }`}>
-                    {healthScore >= 90 ? <ShieldCheck size={14} /> : <AlertCircle size={14} />}
-                    {scoreText}
-                  </span>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 leading-snug">
-                    {healthScore >= 90
-                      ? 'สัญญาณชีพอยู่ในเกณฑ์ปกติทั้งหมด'
-                      : healthScore >= 70
-                        ? 'พบสัญญาณชีพบางค่าเริ่มเบี่ยงเบน'
-                        : 'พบสัญญาณชีพผิดปกติ ควรตรวจสอบด่วน'}
-                  </p>
+          {isLoading ? (
+            <Skeleton className="h-28 rounded-xl" />
+          ) : (
+            <div className="flex items-center gap-4">
+              {/* SVG Gauge */}
+              <div className="relative w-20 h-20 shrink-0">
+                <svg className="w-full h-full -rotate-90" viewBox="0 0 90 90">
+                  <circle cx="45" cy="45" r={radius} fill="none" strokeWidth="7" className="stroke-slate-200 dark:stroke-slate-700" />
+                  <circle
+                    cx="45" cy="45" r={radius} fill="none"
+                    className={scoreRing}
+                    strokeWidth="7"
+                    strokeLinecap="round"
+                    strokeDasharray={`${dash} ${circ}`}
+                    style={{ transition: 'stroke-dasharray 0.6s cubic-bezier(0.4, 0, 0.2, 1)' }}
+                  />
+                </svg>
+                <div className="absolute inset-0 flex flex-col items-center justify-center">
+                  <motion.span
+                    initial={{ scale: 0.7, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    transition={{ duration: 0.4 }}
+                    className={`text-2xl font-black leading-none tracking-tight ${healthScore >= 90 ? 'text-emerald-500' : healthScore >= 70 ? 'text-amber-500' : 'text-red-500'
+                      }`}
+                  >
+                    {healthScore}
+                  </motion.span>
+                  <span className="text-[10px] font-semibold text-slate-400 uppercase mt-0.5">/ 100</span>
                 </div>
               </div>
-            )}
 
-            {/* Quick 3-Pill Vitals Bar */}
-            <div className="grid grid-cols-3 gap-2 mt-3 pt-3 border-t border-slate-100 dark:border-slate-700/60 text-center">
-              <div className="bg-slate-50 dark:bg-slate-900/40 rounded-xl p-2.5">
-                <p className="text-xs font-medium text-slate-400 dark:text-slate-500">หัวใจ</p>
-                <p className="text-sm font-semibold text-slate-800 dark:text-slate-200 mt-0.5">{avgHR} <span className="text-xs font-normal text-slate-400">BPM</span></p>
-              </div>
-              <div className="bg-slate-50 dark:bg-slate-900/40 rounded-xl p-2.5">
-                <p className="text-xs font-medium text-slate-400 dark:text-slate-500">อุณหภูมิ</p>
-                <p className="text-sm font-semibold text-slate-800 dark:text-slate-200 mt-0.5">{avgTemp} <span className="text-xs font-normal text-slate-400">°C</span></p>
-              </div>
-              <div className={`rounded-xl p-2.5 transition-colors ${activeFallAlert?.severityClass === 'critical'
-                  ? 'bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/40'
-                  : activeFallAlert
-                    ? 'bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/40'
-                    : 'bg-slate-50 dark:bg-slate-900/40'
-                }`}>
-                <p className="text-xs font-medium text-slate-400 dark:text-slate-500">สถานะไม้เท้า</p>
-                <p className={`text-sm font-semibold mt-0.5 truncate ${activeFallAlert?.severityClass === 'critical'
-                    ? 'text-rose-600 dark:text-rose-400'
-                    : activeFallAlert
-                      ? 'text-amber-600 dark:text-amber-400'
-                      : 'text-emerald-600 dark:text-emerald-400'
+              {/* Score Status Badge & Summary */}
+              <div className="flex flex-col justify-center min-w-0 flex-1">
+                <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold w-fit ${healthScore >= 90
+                    ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+                    : healthScore >= 70
+                      ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
+                      : 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300'
                   }`}>
-                  {activeFallAlert
-                    ? (activeFallAlert.type.includes('ผู้ป่วยล้ม')
-                      ? 'ผู้ป่วยล้ม'
-                      : activeFallAlert.type.includes('ไม้เท้าล้ม')
-                        ? 'ไม้เท้าล้ม'
-                        : 'พบการล้ม')
-                    : 'ปกติ'}
+                  {healthScore >= 90 ? <ShieldCheck size={14} /> : <AlertCircle size={14} />}
+                  {scoreText}
+                </span>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 leading-snug">
+                  {healthScore >= 90
+                    ? 'สัญญาณชีพอยู่ในเกณฑ์ปกติทั้งหมด'
+                    : healthScore >= 70
+                      ? 'พบสัญญาณชีพบางค่าเริ่มเบี่ยงเบน'
+                      : 'พบสัญญาณชีพผิดปกติ ควรตรวจสอบด่วน'}
                 </p>
               </div>
             </div>
-          </div>
+          )}
 
-          {/* Address & Contact Card */}
-          <div className="bg-white dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/60 rounded-2xl p-4 shadow-xs space-y-3">
-            {/* Address */}
-            <div className="space-y-1 pb-2.5 border-b border-slate-100 dark:border-slate-700/60">
-              <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 font-semibold text-xs">
-                <MapPin size={13} className="text-rose-500 shrink-0" />
-                <span>ที่อยู่ปัจจุบัน</span>
-              </div>
-              <p className="text-slate-700 dark:text-slate-200 text-xs leading-relaxed pl-4 font-medium">
-                {patient.address || '— ไม่ระบุที่อยู่ —'}
+          {/* Quick 3-Pill Vitals Bar */}
+          <div className="grid grid-cols-3 gap-2 mt-3 pt-3 border-t border-slate-200/60 dark:border-slate-700/60 text-center">
+            <div className="bg-white dark:bg-slate-900/60 rounded-xl p-2.5 shadow-2xs">
+              <p className="text-xs font-medium text-slate-400 dark:text-slate-500">หัวใจ</p>
+              <p className="text-sm font-semibold text-slate-800 dark:text-slate-200 mt-0.5">{avgHR} <span className="text-xs font-normal text-slate-400">BPM</span></p>
+            </div>
+            <div className="bg-white dark:bg-slate-900/60 rounded-xl p-2.5 shadow-2xs">
+              <p className="text-xs font-medium text-slate-400 dark:text-slate-500">อุณหภูมิ</p>
+              <p className="text-sm font-semibold text-slate-800 dark:text-slate-200 mt-0.5">{avgTemp} <span className="text-xs font-normal text-slate-400">°C</span></p>
+            </div>
+            <div className={`rounded-xl p-2.5 transition-colors shadow-2xs ${activeFallAlert?.severityClass === 'critical'
+                ? 'bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/40'
+                : activeFallAlert
+                  ? 'bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/40'
+                  : 'bg-white dark:bg-slate-900/60'
+              }`}>
+              <p className="text-xs font-medium text-slate-400 dark:text-slate-500">สถานะไม้เท้า</p>
+              <p className={`text-sm font-semibold mt-0.5 truncate ${activeFallAlert?.severityClass === 'critical'
+                  ? 'text-rose-600 dark:text-rose-400'
+                  : activeFallAlert
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : 'text-emerald-600 dark:text-emerald-400'
+                }`}>
+                {activeFallAlert
+                  ? (activeFallAlert.type.includes('ผู้ป่วยล้ม')
+                    ? 'ผู้ป่วยล้ม'
+                    : activeFallAlert.type.includes('ไม้เท้าล้ม')
+                      ? 'ไม้เท้าล้ม'
+                      : 'พบการล้ม')
+                  : 'ปกติ'}
               </p>
             </div>
-
-            {/* Emergency Contact */}
-            <div className="space-y-1 pb-2.5 border-b border-slate-100 dark:border-slate-700/60">
-              <div className="flex items-center justify-between">
-                <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 font-semibold text-xs">
-                  <Phone size={13} className="text-emerald-500 shrink-0" />
-                  <span>ผู้ติดต่อฉุกเฉิน</span>
-                </span>
-                {patient.emergencyContact.relation && (
-                  <span className="text-xs px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-700/80 text-slate-600 dark:text-slate-300 font-medium">
-                    {patient.emergencyContact.relation}
-                  </span>
-                )}
-              </div>
-              <div className="flex items-center justify-between pl-4 pt-0.5">
-                <div className="min-w-0">
-                  <p className="font-semibold text-slate-800 dark:text-slate-200 text-xs truncate leading-tight">
-                    {patient.emergencyContact.name || '—'}
-                  </p>
-                  <p className="text-xs text-slate-400 font-mono mt-0.5">
-                    {patient.emergencyContact.phone || '—'}
-                  </p>
-                </div>
-                {patient.emergencyContact.phone && (
-                  <a
-                    href={`tel:${patient.emergencyContact.phone}`}
-                    className="shrink-0 p-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-600 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/60 dark:text-emerald-300 transition-colors shadow-xs"
-                    title="โทรหาผู้ติดต่อฉุกเฉิน"
-                  >
-                    <Phone size={14} />
-                  </a>
-                )}
-              </div>
-            </div>
-
-            {/* Device Info & Last Sync */}
-            <div className="space-y-1.5 pt-0.5">
-              <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-                <span className="flex items-center gap-1.5 font-medium text-xs">
-                  <Activity size={13} className="text-indigo-500 shrink-0" /> รหัสอุปกรณ์
-                </span>
-                <span className="font-mono text-xs text-slate-700 dark:text-slate-300 font-semibold truncate max-w-[130px]" title={patient.deviceId || 'ไม่ได้ผูกอุปกรณ์'}>
-                  {patient.deviceId || '— ไม่ได้ผูก —'}
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 pt-0.5">
-                <span className="flex items-center gap-1.5 font-medium text-xs">
-                  <Clock size={13} className="text-indigo-500 shrink-0" /> สัญญาณล่าสุด
-                </span>
-                <span className="font-semibold text-slate-700 dark:text-slate-300 text-xs" title={patient.lastSync ? formatDateTime(patient.lastSync) : ''}>
-                  {patient.lastSync ? timeAgo(patient.lastSync) : '—'}
-                </span>
-              </div>
-            </div>
           </div>
-
         </div>
 
-        {/* ── Action Buttons (pinned bottom) ── */}
-        <div className="mt-auto p-5 pt-2 bg-gradient-to-t from-slate-50 dark:from-slate-900/30 to-transparent">
-          <div className="space-y-2">
-            <motion.button
-              whileHover={{ scale: 1.01 }} whileTap={{ scale: 0.98 }}
-              onClick={() => setEditModalOpen(true)}
-              className="w-full flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl px-4 py-2.5 text-xs font-semibold shadow-xs transition-all"
-            >
-              <User size={14} />
-              แก้ไขประวัติผู้ป่วย
-            </motion.button>
-            <motion.button
-              whileHover={{ scale: 1.01 }} whileTap={{ scale: 0.98 }}
-              onClick={() => setMedicalModalOpen(true)}
-              className="w-full flex items-center justify-center gap-2 bg-white dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 rounded-xl px-4 py-2.5 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-700 shadow-xs transition-all"
-            >
-              <Stethoscope size={14} />
-              แก้ไขรายงานแพทย์
-            </motion.button>
+        {/* ── Address & Contact Card ── */}
+        <div className="bg-slate-50/70 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/60 rounded-2xl p-4 shadow-xs space-y-3">
+          {/* Address */}
+          <div className="space-y-1 pb-2.5 border-b border-slate-200/60 dark:border-slate-700/60">
+            <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 font-semibold text-xs">
+              <MapPin size={13} className="text-rose-500 shrink-0" />
+              <span>ที่อยู่ปัจจุบัน</span>
+            </div>
+            <p className="text-slate-700 dark:text-slate-200 text-xs leading-relaxed pl-4 font-medium">
+              {patient.address || '— ไม่ระบุที่อยู่ —'}
+            </p>
           </div>
+
+          {/* Emergency Contact */}
+          <div className="space-y-1 pb-2.5 border-b border-slate-200/60 dark:border-slate-700/60">
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 font-semibold text-xs">
+                <Phone size={13} className="text-emerald-500 shrink-0" />
+                <span>ผู้ติดต่อฉุกเฉิน</span>
+              </span>
+              {patient.emergencyContact.relation && (
+                <span className="text-xs px-2 py-0.5 rounded-md bg-white dark:bg-slate-700 text-slate-600 dark:text-slate-300 font-medium shadow-2xs">
+                  {patient.emergencyContact.relation}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center justify-between pl-4 pt-0.5">
+              <div className="min-w-0">
+                <p className="font-semibold text-slate-800 dark:text-slate-200 text-xs truncate leading-tight">
+                  {patient.emergencyContact.name || '—'}
+                </p>
+                <p className="text-xs text-slate-400 font-mono mt-0.5">
+                  {patient.emergencyContact.phone || '—'}
+                </p>
+              </div>
+              {patient.emergencyContact.phone && (
+                <a
+                  href={`tel:${patient.emergencyContact.phone}`}
+                  className="shrink-0 p-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-600 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/60 dark:text-emerald-300 transition-colors shadow-xs"
+                  title="โทรหาผู้ติดต่อฉุกเฉิน"
+                >
+                  <Phone size={14} />
+                </a>
+              )}
+            </div>
+          </div>
+
+          {/* Device Info & Last Sync */}
+          <div className="space-y-1.5 pt-0.5">
+            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
+              <span className="flex items-center gap-1.5 font-medium text-xs">
+                <Activity size={13} className="text-indigo-500 shrink-0" /> รหัสอุปกรณ์
+              </span>
+              <span className="font-mono text-xs text-slate-700 dark:text-slate-300 font-semibold truncate max-w-[130px]" title={patient.deviceId || 'ไม่ได้ผูกอุปกรณ์'}>
+                {patient.deviceId || '— ไม่ได้ผูก —'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 pt-0.5">
+              <span className="flex items-center gap-1.5 font-medium text-xs">
+                <Clock size={13} className="text-indigo-500 shrink-0" /> สัญญาณล่าสุด
+              </span>
+              <span className="font-semibold text-slate-700 dark:text-slate-300 text-xs" title={patient.lastSync ? formatDateTime(patient.lastSync) : ''}>
+                {patient.lastSync ? timeAgo(patient.lastSync) : '—'}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* ── Action Buttons ── */}
+        <div className="pt-2 space-y-2">
+          <motion.button
+            whileHover={{ scale: 1.01 }} whileTap={{ scale: 0.98 }}
+            onClick={() => setEditModalOpen(true)}
+            className="w-full flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl px-4 py-2.5 text-xs font-semibold shadow-xs transition-all"
+          >
+            <User size={14} />
+            แก้ไขประวัติผู้ป่วย
+          </motion.button>
+          <motion.button
+            whileHover={{ scale: 1.01 }} whileTap={{ scale: 0.98 }}
+            onClick={() => setMedicalModalOpen(true)}
+            className="w-full flex items-center justify-center gap-2 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-xl px-4 py-2.5 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 shadow-xs transition-all"
+          >
+            <Stethoscope size={14} />
+            แก้ไขรายงานแพทย์
+          </motion.button>
         </div>
       </aside>
 
       {/* ═══════════════════════════════════════════
           RIGHT PANEL
       ═══════════════════════════════════════════ */}
-      <main className="flex-1 flex flex-col overflow-hidden bg-slate-50/50 dark:bg-slate-950">
+      <main className="flex-1 min-w-0 space-y-6 w-full">
 
-        {/* ── Modern Segmented / Pill Tab Bar ── */}
-        <div className="shrink-0 border-b border-slate-200/80 dark:border-slate-800 px-6 py-3 bg-white dark:bg-slate-900/80 backdrop-blur-md flex items-center justify-between">
-          <div className="inline-flex p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl">
+        {/* ── Modern Segmented / Pill Tab Bar Card ── */}
+        <div className="bg-white/90 dark:bg-slate-900/90 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800 px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+          <div className="inline-flex p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
             {tabs.map(tab => {
               const isAlertTab = tab.key === 'alerts'
               return (
                 <button
                   key={tab.key}
                   onClick={() => setActiveTab(tab.key)}
-                  className={`relative flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${activeTab === tab.key
+                  className={`relative flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-lg text-xs font-semibold transition-all ${activeTab === tab.key
                       ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                     }`}
@@ -420,7 +411,7 @@ export default function Dashboard() {
           </div>
 
           {statusInfo && (
-            <div className="hidden sm:flex items-center gap-2 text-xs">
+            <div className="flex items-center gap-2 text-xs">
               <span className={`w-2 h-2 rounded-full ${statusInfo.dotColor} ${statusInfo.pulse ? 'animate-pulse' : ''}`} />
               <span className="text-slate-600 dark:text-slate-300 font-medium">
                 {statusInfo.status === 'online' ? 'เชื่อมต่อสด (Live)' : statusInfo.label}
@@ -433,7 +424,7 @@ export default function Dashboard() {
         </div>
 
         {/* ── Tab Content ── */}
-        <div className="flex-1 overflow-y-auto p-6">
+        <div>
 
           {/* ══ Tab: Vitals ══ */}
           {activeTab === 'vitals' && (
