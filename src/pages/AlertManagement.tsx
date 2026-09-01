@@ -6,9 +6,23 @@ import { timeAgo, formatDateTime } from '../utils'
 import { motion, AnimatePresence } from 'framer-motion'
 import { saveAlertToSheets } from '../services/googleSheetsService'
 
-const ITEMS_PER_PAGE = 5
-
 type QuickTab = 'all' | 'emergency' | 'device'
+
+function getPaginationRange(currentPage: number, totalPages: number): (number | string)[] {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, i) => i + 1)
+  }
+
+  if (currentPage <= 3) {
+    return [1, 2, 3, 4, '...', totalPages]
+  }
+
+  if (currentPage >= totalPages - 2) {
+    return [1, '...', totalPages - 3, totalPages - 2, totalPages - 1, totalPages]
+  }
+
+  return [1, '...', currentPage - 1, currentPage, currentPage + 1, '...', totalPages]
+}
 
 export default function AlertManagement() {
   const { state, dispatch, addToast } = useApp()
@@ -16,6 +30,7 @@ export default function AlertManagement() {
   const [searchQuery, setSearchQuery] = useState('')
   const [quickTab, setQuickTab] = useState<QuickTab>('all')
   const [currentPage, setCurrentPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
   const [activeTab, setActiveTab] = useState<'active' | 'resolved'>('active')
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
@@ -92,8 +107,8 @@ export default function AlertManagement() {
     })
   }, [state.alerts, searchQuery, quickTab, activeTab, startDate, endDate])
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE))
-  const paginated = filtered.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE)
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
+  const paginated = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize)
 
   function exportCSV() {
     const headers = ['ID,ชื่อผู้ป่วย,ประเภท,ความรุนแรง,สถานะ,เวลา']
@@ -364,35 +379,70 @@ export default function AlertManagement() {
 
         {/* Pagination */}
         <div className="px-6 py-4 border-t border-gray-100 dark:border-slate-700 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <p className="text-sm text-gray-600 dark:text-gray-400">
-            แสดง {filtered.length === 0 ? 0 : (currentPage - 1) * ITEMS_PER_PAGE + 1}-
-            {Math.min(currentPage * ITEMS_PER_PAGE, filtered.length)} จากทั้งหมด {filtered.length} รายการ
-          </p>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3 text-sm text-gray-600 dark:text-gray-400">
+            <span>
+              แสดง {filtered.length === 0 ? 0 : (currentPage - 1) * pageSize + 1}-
+              {Math.min(currentPage * pageSize, filtered.length)} จากทั้งหมด {filtered.length} รายการ
+            </span>
+            <div className="flex items-center gap-1.5 ml-1 sm:ml-2">
+              <span className="text-xs text-gray-400">| ต่อหน้า:</span>
+              <select
+                value={pageSize}
+                onChange={e => {
+                  setPageSize(Number(e.target.value))
+                  setCurrentPage(1)
+                }}
+                className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-700 dark:text-slate-300 outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
+              >
+                <option value={5}>5</option>
+                <option value={10}>10</option>
+                <option value={20}>20</option>
+                <option value={50}>50</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 flex-wrap justify-center">
             <button
               onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
               disabled={currentPage === 1}
-              className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-700 dark:text-gray-300 disabled:opacity-40 disabled:cursor-not-allowed"
+              className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-700 dark:text-gray-300 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
               aria-label="หน้าก่อนหน้า"
             >
               <ChevronLeft size={18} />
             </button>
-            {Array.from({ length: totalPages }, (_, i) => i + 1).map(page => (
-              <button
-                key={page}
-                onClick={() => setCurrentPage(page)}
-                className={`px-3.5 py-2 rounded-lg text-sm font-medium transition-colors ${page === currentPage
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-slate-600'
+
+            {getPaginationRange(currentPage, totalPages).map((page, idx) => {
+              if (page === '...') {
+                return (
+                  <span
+                    key={`ellipsis-${idx}`}
+                    className="w-8 text-center text-gray-400 dark:text-gray-500 select-none text-sm font-semibold"
+                  >
+                    ...
+                  </span>
+                )
+              }
+              const pageNum = Number(page)
+              return (
+                <button
+                  key={pageNum}
+                  onClick={() => setCurrentPage(pageNum)}
+                  className={`min-w-[36px] h-9 px-2.5 rounded-lg text-sm font-medium transition-all ${
+                    pageNum === currentPage
+                      ? 'bg-indigo-600 text-white shadow-sm font-semibold'
+                      : 'bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-slate-600'
                   }`}
-              >
-                {page}
-              </button>
-            ))}
+                >
+                  {pageNum}
+                </button>
+              )
+            })}
+
             <button
               onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
               disabled={currentPage === totalPages}
-              className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-700 dark:text-gray-300 disabled:opacity-40 disabled:cursor-not-allowed"
+              className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-700 dark:text-gray-300 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
               aria-label="หน้าถัดไป"
             >
               <ChevronRight size={18} />
