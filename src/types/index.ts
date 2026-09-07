@@ -30,7 +30,7 @@ export interface Patient {
     emergencyContact: EmergencyContact
     address: string
     medical: Medical
-    deviceId: string
+    mac: string
     isActive: boolean
     lastSync: string
     location: Location
@@ -106,12 +106,23 @@ export interface AdminProfile {
     status?: string
 }
 
+export interface AdminAccount {
+    id: string
+    name: string
+    email: string
+    role: 'superadmin' | 'admin' | 'doctor' | 'nurse' | 'viewer'
+    status: 'active' | 'inactive'
+    createdAt?: string
+}
+
+
 export interface AppSettings {
     theme: 'light' | 'dark'
     language: string
-    heartRateThreshold: { min: number; max: number }
-    temperatureThreshold: { min: number; max: number }
+    heartRateThreshold: { min: number; max: number; criticalMax?: number }
+    temperatureThreshold: { min: number; max: number; criticalHigh?: number }
     adminProfile: AdminProfile
+    dataRetentionDays?: number
 }
 
 // ===== Toast =====

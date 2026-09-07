@@ -9,6 +9,7 @@ import AlertDetail from './pages/AlertDetail'
 import PatientList from './pages/PatientList'
 import Login from './pages/Login'
 import Settings from './pages/Settings'
+import AdminPanel from './pages/AdminPanel'
 import ToastContainer from './components/Toast'
 import { useDataSync } from './hooks/useDataSync'
 
@@ -34,6 +35,7 @@ function AppRoutes() {
             <Route path="/alerts" element={<PageTransition><AlertManagement /></PageTransition>} />
             <Route path="/alerts/:id" element={<PageTransition><AlertDetail /></PageTransition>} />
             <Route path="/settings" element={<PageTransition><Settings /></PageTransition>} />
+            <Route path="/admin" element={<PageTransition><AdminPanel /></PageTransition>} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </AnimatePresence>

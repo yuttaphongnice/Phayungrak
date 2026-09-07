@@ -3,8 +3,8 @@ import type { HealthDataMap, AppSettings } from './types'
 export const defaultSettings: AppSettings = {
     theme: 'light',
     language: 'th',
-    heartRateThreshold: { min: 50, max: 110 },
-    temperatureThreshold: { min: 35.5, max: 37.5 },
+    heartRateThreshold: { min: 50, max: 110, criticalMax: 130 },
+    temperatureThreshold: { min: 35.5, max: 37.5, criticalHigh: 38.5 },
     adminProfile: {
         name: 'ผู้ดูแลระบบ',
         email: 'admin@phayungrak.com',
@@ -12,6 +12,7 @@ export const defaultSettings: AppSettings = {
         role: 'ผู้ดูแลระบบ',
         status: 'active',
     },
+    dataRetentionDays: 15,
 }
 
 export function getUserInitials(name?: string, email?: string): string {
@@ -136,8 +137,8 @@ export interface DeviceStatusInfo {
     timeAgoText: string
 }
 
-export function getPatientOnlineStatus(patient: { deviceId?: string; lastSync?: string; isActive?: boolean }, timeoutMinutes: number = 10): DeviceStatusInfo {
-    if (!patient.deviceId) {
+export function getPatientOnlineStatus(patient: { mac?: string; lastSync?: string; isActive?: boolean }, timeoutMinutes: number = 10): DeviceStatusInfo {
+    if (!patient.mac) {
         return {
             status: 'offline',
             label: 'ยังไม่ผูกอุปกรณ์',

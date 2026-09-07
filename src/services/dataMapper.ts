@@ -21,7 +21,7 @@ export function mapSheetsToPatients(rawPatients: any[]): Patient[] {
             allergies: p.medical_allergies ? String(p.medical_allergies).split(',').map(s => s.trim()).filter(Boolean) : [],
             notes: p.medical_notes || ''
         },
-        deviceId: p.deviceId || p.mac || '',
+        mac: p.mac || p.deviceId || '',
         isActive: p.isActive === 'true' || p.isActive === true,
         lastSync: p.lastSync || '',
         location: { lat: 0, lng: 0, label: '-' }
@@ -124,7 +124,7 @@ export function mapSheetsToAppState(
         const deviceRows = rowsByMac[mac]
         deviceRows.sort((a, b) => parseDate(a.timestamp).getTime() - parseDate(b.timestamp).getTime())
 
-        let patientIndex = patients.findIndex(p => p.deviceId === mac)
+        let patientIndex = patients.findIndex(p => p.mac === mac)
         if (patientIndex === -1) continue
 
         const patient = { ...patients[patientIndex] }

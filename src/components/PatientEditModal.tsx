@@ -43,16 +43,16 @@ export default function PatientEditModal({ patient, isOpen, onClose }: Props) {
         gender: patient.gender || 'ชาย',
         bloodType: patient.bloodType || 'O',
         address: patient.address || '',
-        deviceId: patient.deviceId || '',
+        mac: patient.mac || '',
         emergencyName: patient.emergencyContact?.name || '',
         emergencyPhone: patient.emergencyContact?.phone || '',
         emergencyRelation: patient.emergencyContact?.relation || 'บุตร',
     })
 
     const isMacValid = useMemo(() => {
-        if (!form.deviceId) return true
-        return /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/i.test(form.deviceId)
-    }, [form.deviceId])
+        if (!form.mac) return true
+        return /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/i.test(form.mac)
+    }, [form.mac])
 
     function handleChange(field: string, value: string | number) {
         setForm(prev => ({ ...prev, [field]: value }))
@@ -64,7 +64,7 @@ export default function PatientEditModal({ patient, isOpen, onClose }: Props) {
             addToast('กรุณากรอกชื่อ-นามสกุล', 'error')
             return
         }
-        if (form.deviceId.trim() && !isMacValid) {
+        if (form.mac.trim() && !isMacValid) {
             addToast('รูปแบบ MAC Address ไม่ถูกต้อง (เช่น 20:E7:C8:68:B7:BE)', 'error')
             return
         }
@@ -76,7 +76,7 @@ export default function PatientEditModal({ patient, isOpen, onClose }: Props) {
             gender: form.gender,
             bloodType: form.bloodType,
             address: form.address.trim(),
-            deviceId: form.deviceId.trim(),
+            mac: form.mac.trim(),
             emergencyContact: {
                 name: form.emergencyName.trim(),
                 phone: form.emergencyPhone.trim(),
@@ -169,15 +169,15 @@ export default function PatientEditModal({ patient, isOpen, onClose }: Props) {
                                 <div>
                                     <div className="flex items-center justify-between mb-1.5">
                                         <label className={`${labelCls} mb-0`}>รหัสอุปกรณ์ (MAC Address)</label>
-                                        {form.deviceId && (
+                                        {form.mac && (
                                             <span className={`text-xs font-medium px-2 py-0.5 rounded-md ${isMacValid ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/40' : 'bg-red-50 text-red-500 dark:bg-red-950/60 dark:text-red-400 border border-red-200'}`}>
                                                 {isMacValid ? 'รูปแบบถูกต้อง' : 'MAC ไม่ถูกต้อง'}
                                             </span>
                                         )}
                                     </div>
                                     <input
-                                        type="text" value={form.deviceId}
-                                        onChange={e => handleChange('deviceId', formatMacAddress(e.target.value))}
+                                        type="text" value={form.mac}
+                                        onChange={e => handleChange('mac', formatMacAddress(e.target.value))}
                                         className={`${inputCls} font-mono uppercase`} placeholder="20:E7:C8:68:B7:BE" maxLength={17}
                                     />
                                     <p className="text-xs text-gray-400 mt-1">ผูกกับไม้เท้าเพื่อดึงค่าสัญญาณชีพและตรวจจับการล้ม</p>

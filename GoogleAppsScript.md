@@ -2,23 +2,26 @@
 
 ## สิ่งที่ต้องทำใน Google Sheets ก่อน
 
-1. Sheet ด้านล่างต้องมีชื่อ **`Logs`**, **`Patients`**, **`Alerts`**, **`admin_accounts`**
+1. Sheet ด้านล่างต้องมีชื่อ **`Logs`**, **`Patients`**, **`Alerts`**, **`admin_accounts`**, **`Devices`**
 2. Sheet **`Logs`** ต้องมี Header แถวแรก:
    `timestamp`, `mac`, `temp`, `avg_bpm`, `fall`, `lat`, `lng`
 3. Sheet **`Patients`** ต้องมี Header แถวแรก:
-   `id`, `name`, `age`, `gender`, `bloodType`, `em_name`, `em_phone`, `em_relation`, `address`, `medical_conditions`, `medical_medications`, `medical_allergies`, `medical_notes`, `deviceId`, `isActive`
+   `id`, `name`, `age`, `gender`, `bloodType`, `em_name`, `em_phone`, `em_relation`, `address`, `medical_conditions`, `medical_medications`, `medical_allergies`, `medical_notes`, `mac`, `isActive`
 4. Sheet **`admin_accounts`** ต้องมี Header แถวแรก:
    `email`, `password`, `name`, `role`, `status`
-5. วางโค้ดด้านล่างทับใน Apps Script → Save → Deploy (New version)
-6. **(แนะนำ)** ตั้ง Time-trigger สำหรับ `cleanupOldLogs` ทุกวัน → ดูหัวข้อด้านล่าง
+5. Sheet **`Devices`** ต้องมี Header แถวแรก:
+   `id`, `mac`, `name`, `patientId`, `registeredAt`
+6. วางโค้ดด้านล่างทับใน Apps Script → Save → Deploy (New version)
+7. **(แนะนำ)** ตั้ง Time-trigger สำหรับ `cleanupOldLogs` ทุกวัน → ดูหัวข้อด้านล่าง
 
 ```javascript
 const LOGS_SHEET_NAME = "Logs";
 const PATIENTS_SHEET_NAME = "Patients";
 const ALERTS_SHEET_NAME = "Alerts";
 const ADMIN_ACCOUNTS_SHEET_NAME = "admin_accounts";
-const MAX_LOG_ROWS = 5000;     // จำนวนแถวสูงสุดที่ส่งกลับ frontend 
-const LOG_RETENTION_DAYS = 7; // เก็บ log ย้อนหลังกี่วัน
+const DEVICES_SHEET_NAME = "Devices";
+const MAX_LOG_ROWS = 129600;   // จำนวนแถวสูงสุดที่ส่งกลับ frontend (15 วัน x ข้อมูลทุก 10 วิ = 15*24*60*6)
+const LOG_RETENTION_DAYS = 15; // เก็บ log ย้อนหลังกี่วัน
 
 function doPost(e) {
   try {
@@ -85,15 +88,27 @@ function doPost(e) {
     }
     if (body.type === "getPatients") return json(getSheetData(PATIENTS_SHEET_NAME));
     if (body.type === "getAlerts") return json(getSheetData(ALERTS_SHEET_NAME));
+    if (body.type === "getAdmins") return json(getAdminAccounts());
+    if (body.type === "getDevices") return json(getSheetData(DEVICES_SHEET_NAME));
 
     // ── WRITE ──
     if (body.type === "savePatient") return json(savePatient(body.data));
     if (body.type === "saveAlert") return json(saveAlert(body.data));
+    if (body.type === "saveAdmin") return json(saveAdminAccount(body.data));
+    if (body.type === "saveDevice") return json(saveDevice(body.data));
 
-    // ── DELETE: ลบผู้ป่วย ──
+    // ── DELETE: ลบผู้ป่วย / ลบ Admin / ลบอุปกรณ์ ──
     if (body.type === "deletePatient" && body.id) {
       deletePatient(body.id);
       return json({ success: true, type: "deletePatient" });
+    }
+    if (body.type === "deleteAdmin" && body.id) {
+      deleteAdminAccount(body.id);
+      return json({ success: true, type: "deleteAdmin" });
+    }
+    if (body.type === "deleteDevice" && body.id) {
+      deleteDevice(body.id);
+      return json({ success: true, type: "deleteDevice" });
     }
 
     // ── WRITE: บันทึก BLE Sensor Log ──
@@ -140,10 +155,10 @@ function getSheetData(sheetName) {
 }
 
 /**
- * ดึงข้อมูล Log ย้อนหลังตามจำนวนวันที่กำหนด (ค่าเริ่มต้น 7 วัน)
+ * ดึงข้อมูล Log ย้อนหลังตามจำนวนวันที่กำหนด (ค่าเริ่มต้น 15 วัน)
  * กรองตาม cutoff date เพื่อให้ได้ข้อมูลครบตามช่วงเวลา
  */
-function getRecentLogs(days = 7, targetMac = null) {
+function getRecentLogs(days = LOG_RETENTION_DAYS, targetMac = null) {
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(LOGS_SHEET_NAME);
   if (!sheet) return [];
   const lastRow = sheet.getLastRow();
@@ -268,6 +283,147 @@ function deletePatient(patientId) {
   for (let i = 1; i < data.length; i++) {
     if (data[i][0] === patientId) {
       sheet.deleteRow(i + 1); // +1 because sheet rows are 1-indexed
+      break;
+    }
+  }
+}
+
+// ── DEVICES MANAGEMENT (ไม้เท้าที่ลงทะเบียนไว้ล่วงหน้า) ──
+function saveDevice(deviceData) {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(DEVICES_SHEET_NAME);
+  if (!sheet) return { success: false, error: "ไม่พบ Sheet 'Devices'" };
+
+  const data = sheet.getDataRange().getValues();
+  const headers = data[0];
+  const idIndex = 0; // คอลัมน์ id เป็นคอลัมน์แรกเสมอ
+
+  let rowIndex = -1;
+  for (let i = 1; i < data.length; i++) {
+    if (String(data[i][idIndex]) === String(deviceData.id)) {
+      rowIndex = i + 1;
+      break;
+    }
+  }
+
+  const rowData = headers.map(h => {
+    if (h === "registeredAt" && !deviceData[h]) {
+      return rowIndex > -1 ? data[rowIndex - 1][headers.indexOf("registeredAt")] : new Date().toISOString();
+    }
+    if (deviceData[h] !== undefined) {
+      return deviceData[h];
+    }
+    return "";
+  });
+
+  if (rowIndex > -1) {
+    sheet.getRange(rowIndex, 1, 1, rowData.length).setValues([rowData]);
+  } else {
+    sheet.appendRow(rowData);
+  }
+
+  return { success: true };
+}
+
+function deleteDevice(deviceIdOrMac) {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(DEVICES_SHEET_NAME);
+  if (!sheet) return;
+  const data = sheet.getDataRange().getValues();
+  const headers = data[0].map(h => String(h).trim().toLowerCase());
+  const macIdx = headers.indexOf("mac");
+  const target = String(deviceIdOrMac).trim().toUpperCase();
+
+  for (let i = 1; i < data.length; i++) {
+    const rowId = String(data[i][0]).trim().toUpperCase();
+    const rowMac = macIdx !== -1 ? String(data[i][macIdx]).trim().toUpperCase() : "";
+    if (rowId === target || rowMac === target) {
+      sheet.deleteRow(i + 1);
+      break;
+    }
+  }
+}
+
+// ── ADMIN ACCOUNTS MANAGEMENT ──
+function getAdminAccounts() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ADMIN_ACCOUNTS_SHEET_NAME)
+             || SpreadsheetApp.getActiveSpreadsheet().getSheetByName("accounts");
+  if (!sheet) return [];
+  const data = sheet.getDataRange().getValues();
+  if (data.length <= 1) return [];
+  const headers = data[0].map(h => String(h).trim().toLowerCase());
+  return data.slice(1).map(row => {
+    let obj = {};
+    headers.forEach((h, i) => {
+      // ไม่ส่งรหัสผ่าน plain-text กลับไปเพื่อความปลอดภัย
+      if (h !== "password") {
+        obj[h] = row[i];
+      }
+    });
+    obj.id = obj.email || String(row[0]);
+    return obj;
+  });
+}
+
+function saveAdminAccount(adminData) {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ADMIN_ACCOUNTS_SHEET_NAME)
+             || SpreadsheetApp.getActiveSpreadsheet().getSheetByName("accounts");
+  if (!sheet) return { success: false, error: "ไม่พบ Sheet บัญชีผู้ใช้" };
+
+  const data = sheet.getDataRange().getValues();
+  const headers = data[0].map(h => String(h).trim().toLowerCase());
+  const emailIdx = headers.indexOf("email");
+  if (emailIdx === -1) return { success: false, error: "ไม่พบคอลัมน์ email" };
+
+  const targetEmail = String(adminData.email || "").trim().toLowerCase();
+  let rowIndex = -1;
+
+  for (let i = 1; i < data.length; i++) {
+    if (String(data[i][emailIdx]).trim().toLowerCase() === targetEmail) {
+      rowIndex = i + 1;
+      break;
+    }
+  }
+
+  // หากเป็นการแก้ไขและไม่ได้กรอกรหัสผ่านใหม่ ให้ใช้รหัสผ่านเดิม
+  let existingPass = "";
+  if (rowIndex > 0) {
+    const passIdx = headers.indexOf("password");
+    if (passIdx !== -1) {
+      existingPass = data[rowIndex - 1][passIdx];
+    }
+  }
+
+  const rowData = headers.map(h => {
+    if (h === "password") {
+      return adminData.password ? String(adminData.password).trim() : existingPass;
+    }
+    if (adminData[h] !== undefined) {
+      return adminData[h];
+    }
+    return "";
+  });
+
+  if (rowIndex > 0) {
+    sheet.getRange(rowIndex, 1, 1, rowData.length).setValues([rowData]);
+  } else {
+    sheet.appendRow(rowData);
+  }
+
+  return { success: true };
+}
+
+function deleteAdminAccount(adminIdOrEmail) {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ADMIN_ACCOUNTS_SHEET_NAME)
+             || SpreadsheetApp.getActiveSpreadsheet().getSheetByName("accounts");
+  if (!sheet) return;
+  const data = sheet.getDataRange().getValues();
+  const headers = data[0].map(h => String(h).trim().toLowerCase());
+  const emailIdx = headers.indexOf("email");
+  const target = String(adminIdOrEmail).trim().toLowerCase();
+
+  for (let i = 1; i < data.length; i++) {
+    const rowEmail = emailIdx !== -1 ? String(data[i][emailIdx]).trim().toLowerCase() : "";
+    if (rowEmail === target || String(data[i][0]).trim().toLowerCase() === target) {
+      sheet.deleteRow(i + 1);
       break;
     }
   }

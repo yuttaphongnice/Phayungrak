@@ -44,7 +44,7 @@ function formatPhoneNumber(value: string): string {
 
 const INITIAL_FORM = {
     name: '', birthDate: '', age: 65, gender: 'ชาย', bloodType: 'O',
-    address: '', deviceId: '',
+    address: '', mac: '',
     emergencyContactName: '', emergencyContactPhone: '', emergencyContactRelation: 'บุตร',
     medicalConditions: '', medicalMedications: '', medicalAllergies: '', medicalNotes: '',
 }
@@ -62,7 +62,7 @@ export default function AddPatientModal({ isOpen, onClose }: AddPatientModalProp
     }
 
     const handleClose = () => {
-        const isDirty = formData.name.trim() || formData.deviceId.trim() || formData.emergencyContactName.trim()
+        const isDirty = formData.name.trim() || formData.mac.trim() || formData.emergencyContactName.trim()
         if (isDirty) {
             if (window.confirm('คุณมีข้อมูลที่ยังไม่ได้บันทึก ต้องการปิดหน้าต่างนี้ใช่หรือไม่?')) {
                 handleReset(); onClose()
@@ -76,7 +76,7 @@ export default function AddPatientModal({ isOpen, onClose }: AddPatientModalProp
         setFormData(prev => ({ ...prev, birthDate: dateVal, age: dateVal ? calculateAge(dateVal) : prev.age }))
     }
 
-    const isMacValid = useMemo(() => /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/i.test(formData.deviceId), [formData.deviceId])
+    const isMacValid = useMemo(() => /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/i.test(formData.mac), [formData.mac])
 
     const set = (field: string, value: string) => setFormData(prev => ({ ...prev, [field]: value }))
 
@@ -84,7 +84,7 @@ export default function AddPatientModal({ isOpen, onClose }: AddPatientModalProp
         e.preventDefault()
         if (!formData.name.trim()) { addToast('กรุณากรอกชื่อ-นามสกุล', 'error'); return }
         if (!formData.birthDate) { addToast('กรุณาระบุวัน/เดือน/ปีเกิด', 'error'); return }
-        if (!formData.deviceId.trim()) { addToast('กรุณากรอกรหัสอุปกรณ์ (MAC Address)', 'error'); return }
+        if (!formData.mac.trim()) { addToast('กรุณากรอกรหัสอุปกรณ์ (MAC Address)', 'error'); return }
         if (!isMacValid) { addToast('รูปแบบ MAC Address ไม่ถูกต้อง (เช่น 20:E7:C8:68:B7:BE)', 'error'); return }
         if (!formData.emergencyContactName.trim() || !formData.emergencyContactPhone.trim()) {
             addToast('กรุณากรอกข้อมูลผู้ติดต่อฉุกเฉินให้ครบถ้วน', 'error'); return
@@ -100,7 +100,7 @@ export default function AddPatientModal({ isOpen, onClose }: AddPatientModalProp
             gender: formData.gender,
             bloodType: formData.bloodType,
             address: formData.address.trim() || 'ไม่ระบุที่อยู่',
-            deviceId: formData.deviceId.trim(),
+            mac: formData.mac.trim(),
             isActive: false,
             location: { lat: 13.736717, lng: 100.523186, label: 'รอการอัปเดตจากอุปกรณ์' },
             lastSync: '',
@@ -221,14 +221,14 @@ export default function AddPatientModal({ isOpen, onClose }: AddPatientModalProp
                                         <span className="text-emerald-600 dark:text-emerald-400 text-xs flex items-center gap-1 font-medium">
                                             <CheckCircle2 size={13} /> ถูกต้อง
                                         </span>
-                                    ) : formData.deviceId.length > 0 ? (
+                                    ) : formData.mac.length > 0 ? (
                                         <span className="text-amber-500 text-xs font-medium">ระบุให้ครบ 12 หลัก</span>
                                     ) : null}
                                 </label>
                                 <input
                                     type="text" required maxLength={17}
-                                    value={formData.deviceId}
-                                    onChange={e => set('deviceId', formatMacAddress(e.target.value))}
+                                    value={formData.mac}
+                                    onChange={e => set('mac', formatMacAddress(e.target.value))}
                                     className={`${inputCls} font-mono tracking-wider ${isMacValid ? 'border-emerald-400 dark:border-emerald-600' : ''}`}
                                     placeholder="20:E7:C8:68:B7:BE"
                                 />

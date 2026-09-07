@@ -30,7 +30,7 @@ export default function Settings() {
     }
 
     // Computed stats
-    const connectedDevices = state.patients.filter(p => p.deviceId).length
+    const connectedDevices = state.patients.filter(p => p.mac).length
 
     // Sync theme if changed from the header toggle while on this page
     useEffect(() => {

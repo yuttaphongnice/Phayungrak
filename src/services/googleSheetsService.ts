@@ -1,7 +1,7 @@
 // Google Sheets Database Service
 
 // URL โหลดจาก .env (VITE_GOOGLE_SCRIPT_URL)
-const GOOGLE_SCRIPT_URL = import.meta.env.VITE_GOOGLE_SCRIPT_URL as string
+export const GOOGLE_SCRIPT_URL = import.meta.env.VITE_GOOGLE_SCRIPT_URL as string
 
 // ====================================================
 // Types
@@ -15,6 +15,14 @@ export interface BleRow {
     fall: string
     lat: number
     lng: number
+}
+
+export interface DeviceRecord {
+    id: string
+    mac: string
+    name: string
+    patientId: string
+    registeredAt: string
 }
 
 // ====================================================
@@ -163,3 +171,119 @@ export async function saveAlertToSheets(alertData: any): Promise<void> {
     }
 }
 
+/** ดึงรายชื่อ Admin accounts ทั้งหมดจาก Sheets (sheet: admin_accounts) */
+export async function fetchAdminAccounts(): Promise<any[] | null> {
+    try {
+        const res = await fetch(GOOGLE_SCRIPT_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain' },
+            body: JSON.stringify({ type: 'getAdmins' }),
+        })
+        const text = await res.text()
+        const data = JSON.parse(text)
+        return Array.isArray(data) ? data : null
+    } catch (err) {
+        console.error('[GoogleSheets] fetchAdminAccounts failed:', err)
+        return null
+    }
+}
+
+/** เพิ่มหรือแก้ไข Admin account ใน Sheets */
+export async function saveAdminAccount(account: any): Promise<boolean> {
+    try {
+        const res = await fetch(GOOGLE_SCRIPT_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain' },
+            body: JSON.stringify({ type: 'saveAdmin', data: account }),
+        })
+        const text = await res.text()
+        const result = JSON.parse(text)
+        return result.success === true
+    } catch (err) {
+        console.error('[GoogleSheets] saveAdminAccount failed:', err)
+        return false
+    }
+}
+
+/** ลบ Admin account ออกจาก Sheets */
+export async function deleteAdminAccount(id: string): Promise<boolean> {
+    try {
+        const res = await fetch(GOOGLE_SCRIPT_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain' },
+            body: JSON.stringify({ type: 'deleteAdmin', id }),
+        })
+        const text = await res.text()
+        const result = JSON.parse(text)
+        return result.success === true
+    } catch (err) {
+        console.error('[GoogleSheets] deleteAdminAccount failed:', err)
+        return false
+    }
+}
+
+/** ดึงรายการไม้เท้าที่ลงทะเบียนไว้ล่วงหน้าจาก Sheets (sheet: Devices) */
+export async function fetchDevicesFromSheets(): Promise<DeviceRecord[] | null> {
+    try {
+        const res = await fetch(GOOGLE_SCRIPT_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain' },
+            body: JSON.stringify({ type: 'getDevices' }),
+        })
+        const text = await res.text()
+        const data = JSON.parse(text)
+        return Array.isArray(data) ? data : null
+    } catch (err) {
+        console.error('[GoogleSheets] fetchDevices failed:', err)
+        return null
+    }
+}
+
+/** เพิ่มหรือแก้ไขไม้เท้าที่ลงทะเบียนใน Sheets */
+export async function saveDeviceToSheets(device: DeviceRecord): Promise<boolean> {
+    try {
+        const res = await fetch(GOOGLE_SCRIPT_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain' },
+            body: JSON.stringify({ type: 'saveDevice', data: device }),
+        })
+        const text = await res.text()
+        const result = JSON.parse(text)
+        return result.success === true
+    } catch (err) {
+        console.error('[GoogleSheets] saveDevice failed:', err)
+        return false
+    }
+}
+
+/** ลบไม้เท้าที่ลงทะเบียนออกจาก Sheets (ระบุด้วย id หรือ mac) */
+export async function deleteDeviceFromSheets(idOrMac: string): Promise<boolean> {
+    try {
+        const res = await fetch(GOOGLE_SCRIPT_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain' },
+            body: JSON.stringify({ type: 'deleteDevice', id: idOrMac }),
+        })
+        const text = await res.text()
+        const result = JSON.parse(text)
+        return result.success === true
+    } catch (err) {
+        console.error('[GoogleSheets] deleteDevice failed:', err)
+        return false
+    }
+}
+
+/** ทดสอบการเชื่อมต่อ Google Sheets และวัด Latency */
+export async function testSheetsConnection(): Promise<{ success: boolean; latencyMs: number; error?: string }> {
+    const start = Date.now()
+    try {
+        const res = await fetch(GOOGLE_SCRIPT_URL, { method: 'GET' })
+        const latencyMs = Date.now() - start
+        if (res.ok) {
+            return { success: true, latencyMs }
+        }
+        return { success: false, latencyMs, error: `HTTP ${res.status}` }
+    } catch (err) {
+        return { success: false, latencyMs: Date.now() - start, error: err instanceof Error ? err.message : 'Connection failed' }
+    }
+}

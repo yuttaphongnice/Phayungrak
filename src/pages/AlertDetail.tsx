@@ -314,7 +314,7 @@ export default function AlertDetail() {
                 href={`tel:${patient.emergencyContact.phone}`}
                 className="mt-2.5 inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition-all shadow-sm group"
               >
-                <Phone size={14} className="group-hover:animate-bounce" />
+                <Phone size={14} className="transition-transform duration-300 ease-out group-hover:-translate-y-0.5" />
                 <span>โทร {patient.emergencyContact.phone}</span>
               </a>
             </div>
@@ -490,7 +490,7 @@ export default function AlertDetail() {
               <div className="space-y-4">
                 {/* Patient Header Box */}
                 <div className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-800">
-                  <div className="w-12 h-12 bg-gradient-to-br from-indigo-500 to-blue-600 text-white rounded-2xl flex items-center justify-center font-bold text-lg shadow-md shrink-0">
+                  <div className="w-12 h-12 bg-indigo-100 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-300 rounded-2xl flex items-center justify-center font-bold text-lg shrink-0">
                     {patient.name.charAt(0)}
                   </div>
                   <div className="min-w-0 flex-1">
@@ -566,7 +566,7 @@ export default function AlertDetail() {
               <div className="flex justify-between items-center py-2 border-b border-slate-100 dark:border-slate-800">
                 <span className="text-slate-500 dark:text-slate-400">รหัสอุปกรณ์ (Device ID / MAC)</span>
                 <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
-                  {patient?.deviceId || 'ยังไม่ระบุอุปกรณ์'}
+                  {patient?.mac || 'ยังไม่ระบุอุปกรณ์'}
                 </span>
               </div>
 

@@ -341,8 +341,8 @@ export default function Dashboard() {
               <span className="flex items-center gap-1.5 font-medium text-xs">
                 <Activity size={13} className="text-indigo-500 shrink-0" /> รหัสอุปกรณ์
               </span>
-              <span className="font-mono text-xs text-slate-700 dark:text-slate-300 font-semibold truncate max-w-[130px]" title={patient.deviceId || 'ไม่ได้ผูกอุปกรณ์'}>
-                {patient.deviceId || '— ไม่ได้ผูก —'}
+              <span className="font-mono text-xs text-slate-700 dark:text-slate-300 font-semibold truncate max-w-[130px]" title={patient.mac || 'ไม่ได้ผูกอุปกรณ์'}>
+                {patient.mac || '— ไม่ได้ผูก —'}
               </span>
             </div>
             <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 pt-0.5">

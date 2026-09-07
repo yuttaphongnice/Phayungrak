@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { Phone, User, Menu, X, Users, Bell, Settings, LogOut, ChevronDown, Sun, Moon } from 'lucide-react'
+import { Phone, User, Menu, X, Users, Bell, Settings, LogOut, ChevronDown, Sun, Moon, ShieldCheck } from 'lucide-react'
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useApp } from '../context/AppContext'
@@ -172,6 +172,26 @@ export default function Layout({ children }: { children: React.ReactNode }) {
               </Link>
             )
           })}
+
+          {/* Admin Panel — superadmin or admin */}
+          {['superadmin', 'admin', 'ผู้ดูแลระบบ'].includes((state.settings.adminProfile?.role || '').toLowerCase().trim()) && (
+            <Link
+              to="/admin"
+              onClick={() => setSidebarOpen(false)}
+              className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-300 group ${
+                location.pathname.startsWith('/admin')
+                  ? 'bg-purple-50 dark:bg-purple-900/20 text-purple-700 dark:text-purple-400 font-semibold'
+                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/80 font-medium'
+              }`}
+            >
+              <ShieldCheck size={20} className={`transition-colors ${
+                location.pathname.startsWith('/admin')
+                  ? 'text-purple-600 dark:text-purple-400'
+                  : 'group-hover:text-purple-500 dark:group-hover:text-purple-400'
+              }`} />
+              <span className="text-sm">Admin Panel</span>
+            </Link>
+          )}
         </nav>
 
         {/* User Menu at Bottom Left */}
