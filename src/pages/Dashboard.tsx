@@ -10,7 +10,7 @@ import { motion } from 'framer-motion'
 import HeartRateChart from '../components/HeartRateChart'
 import TemperatureChart from '../components/TemperatureChart'
 import { usePatientHealth, useApp } from '../context/AppContext'
-import { calculateHealthScore, timeAgo, formatDateTime, getPatientOnlineStatus } from '../utils'
+import { calculateHealthScore, timeAgo, formatDateTime, getPatientOnlineStatus, parseDate } from '../utils'
 import type { TimeRange, HeartRateEntry, TemperatureEntry } from '../types'
 import Skeleton from '../components/Skeleton'
 import PatientEditModal from '../components/PatientEditModal'
@@ -65,7 +65,7 @@ export default function Dashboard() {
     if (!patient) return []
     return state.alerts
       .filter(a => a.patientId === patient.id)
-      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+      .sort((a, b) => parseDate(b.timestamp).getTime() - parseDate(a.timestamp).getTime())
   }, [state.alerts, patient?.id])
 
   const unresolvedCount = useMemo(() => {
@@ -693,7 +693,7 @@ export default function Dashboard() {
                               {alert.description}
                             </p>
                             <span className="text-xs text-slate-400 dark:text-slate-500 mt-1.5 flex items-center gap-1.5">
-                              <Clock size={12} /> {new Date(alert.timestamp).toLocaleString('th-TH')}
+                              <Clock size={12} /> {formatDateTime(alert.timestamp)}
                             </span>
                           </div>
 

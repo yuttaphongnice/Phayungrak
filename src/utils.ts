@@ -64,8 +64,44 @@ export function calculateHealthScore(patientId: string, healthDataMap: HealthDat
     return Math.max(0, Math.min(100, score))
 }
 
+export function parseDate(input?: string | number | Date | null): Date {
+    if (!input) return new Date()
+    if (input instanceof Date) return input
+    if (typeof input === 'number') return new Date(input)
+
+    if (typeof input === 'string') {
+        const trimmed = input.trim()
+        if (!trimmed) return new Date()
+
+        // Purely numeric timestamp in milliseconds (e.g. "1788518403059")
+        if (/^\d{10,}$/.test(trimmed)) {
+            return new Date(Number(trimmed))
+        }
+
+        // Remove trailing 'Z' or timezone offsets (e.g. +07:00, +00:00, -05:00)
+        // because the sensor and backend are already providing Thailand local time directly.
+        // Stripping 'Z' allows JavaScript to parse it as local time without adding +7 hours.
+        const withoutTz = trimmed
+            .replace(/Z$/i, '')
+            .replace(/[+-]\d{2}:\d{2}$/, '')
+            .replace(/[+-]\d{4}$/, '')
+
+        const parsed = new Date(withoutTz)
+        if (!isNaN(parsed.getTime())) {
+            return parsed
+        }
+    }
+
+    const fallback = new Date(input as any)
+    return isNaN(fallback.getTime()) ? new Date() : fallback
+}
+
 export function timeAgo(isoString: string): string {
-    const diff = Date.now() - new Date(isoString).getTime()
+    const d = parseDate(isoString)
+    if (isNaN(d.getTime())) return '-'
+    const diff = Date.now() - d.getTime()
+    // If future or within 1 minute due to slight clock difference, treat as 'เมื่อสักครู่'
+    if (diff < 60000) return 'เมื่อสักครู่'
     const minutes = Math.floor(diff / 60000)
     if (minutes < 1) return 'เมื่อสักครู่'
     if (minutes < 60) return `${minutes} นาทีที่แล้ว`
@@ -76,7 +112,7 @@ export function timeAgo(isoString: string): string {
 }
 
 export function formatDateTime(isoString: string): string {
-    const d = new Date(isoString)
+    const d = parseDate(isoString)
     if (isNaN(d.getTime())) return isoString
     return d.toLocaleDateString('th-TH', {
         day: 'numeric',
@@ -127,7 +163,7 @@ export function getPatientOnlineStatus(patient: { deviceId?: string; lastSync?: 
         }
     }
 
-    const lastTime = new Date(patient.lastSync).getTime()
+    const lastTime = parseDate(patient.lastSync).getTime()
     if (isNaN(lastTime)) {
         return {
             status: 'offline',

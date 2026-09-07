@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Search, Download, Eye, ChevronLeft, ChevronRight, Clock, CheckCircle, Calendar, X } from 'lucide-react'
 import { useApp } from '../context/AppContext'
-import { timeAgo, formatDateTime } from '../utils'
+import { timeAgo, formatDateTime, parseDate } from '../utils'
 import { motion, AnimatePresence } from 'framer-motion'
 import { saveAlertToSheets } from '../services/googleSheetsService'
 
@@ -91,13 +91,13 @@ export default function AlertManagement() {
 
       // Date Filter (History Tab Only)
       if (activeTab === 'resolved') {
-        const alertDate = new Date(a.timestamp).getTime()
+        const alertDate = parseDate(a.timestamp).getTime()
         if (startDate) {
-          const start = new Date(startDate).getTime()
+          const start = parseDate(startDate).getTime()
           if (alertDate < start) return false
         }
         if (endDate) {
-          const end = new Date(endDate)
+          const end = parseDate(endDate)
           end.setHours(23, 59, 59, 999) // include end of day
           if (alertDate > end.getTime()) return false
         }
@@ -114,7 +114,7 @@ export default function AlertManagement() {
     const headers = ['ID,ชื่อผู้ป่วย,ประเภท,ความรุนแรง,สถานะ,เวลา']
     const rows = filtered.map(
       a =>
-        `${a.id},${a.patientName},${a.type},${a.severity},${a.status},${new Date(a.timestamp).toLocaleString('th-TH')}`
+        `${a.id},${a.patientName},${a.type},${a.severity},${a.status},"${formatDateTime(a.timestamp)}"`
     )
     const csv = [...headers, ...rows].join('\n')
     const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' })

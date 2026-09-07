@@ -1,5 +1,6 @@
 import { BleRow } from './googleSheetsService'
 import { Patient, HealthDataMap, Alert, HeartRateEntry, TemperatureEntry, AppState } from '../types'
+import { parseDate } from '../utils'
 
 export function mapSheetsToPatients(rawPatients: any[]): Patient[] {
     return rawPatients.map(p => ({
@@ -54,8 +55,12 @@ export function mapSheetsToAppState(
 
     const healthData = { ...currentState.healthData }
 
+    // Build a set of known patient IDs to filter out stray alerts (e.g. from other systems)
+    const knownPatientIds = new Set(patients.map(p => p.id))
+
     // Map remote alerts safely with fallback for note/notes column
-    const alerts: Alert[] = remoteAlerts.map((row: any) => {
+    // Only include alerts whose patientId belongs to our patient list
+    const alerts: Alert[] = remoteAlerts.filter((row: any) => knownPatientIds.has(String(row.patientId || ''))).map((row: any) => {
         let parsedNotes: any[] = []
         const rawNotes = row.notes || row.note
         if (rawNotes) {
@@ -117,7 +122,7 @@ export function mapSheetsToAppState(
 
     for (const mac of Object.keys(rowsByMac)) {
         const deviceRows = rowsByMac[mac]
-        deviceRows.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime())
+        deviceRows.sort((a, b) => parseDate(a.timestamp).getTime() - parseDate(b.timestamp).getTime())
 
         let patientIndex = patients.findIndex(p => p.deviceId === mac)
         if (patientIndex === -1) continue
@@ -137,14 +142,15 @@ export function mapSheetsToAppState(
         const temp7d: TemperatureEntry[] = []
 
         const latestTimestamp = deviceRows.length > 0 
-            ? new Date(deviceRows[deviceRows.length - 1].timestamp).getTime() 
+            ? parseDate(deviceRows[deviceRows.length - 1].timestamp).getTime() 
             : Date.now()
         const cutoff24h = latestTimestamp - 24 * 60 * 60 * 1000
 
         for (const row of deviceRows) {
-            const rowTime = new Date(row.timestamp).getTime()
-            const timeStr24h = new Date(row.timestamp).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })
-            const dateStr = new Date(row.timestamp).toLocaleDateString('th-TH', { day: '2-digit', month: 'short' })
+            const rowD = parseDate(row.timestamp)
+            const rowTime = rowD.getTime()
+            const timeStr24h = rowD.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })
+            const dateStr = rowD.toLocaleDateString('th-TH', { day: '2-digit', month: 'short' })
             const timeStr7d = `${dateStr} ${timeStr24h}`
 
             // 7 Days list (all logs within retention)
@@ -283,7 +289,7 @@ export function mapSheetsToAppState(
                 label: `พิกัดล่าสุด: ${latestRow.lat.toFixed(4)}, ${latestRow.lng.toFixed(4)}`
             }
             patient.lastSync = latestRow.timestamp
-            const diffMs = Date.now() - new Date(latestRow.timestamp).getTime()
+            const diffMs = Date.now() - parseDate(latestRow.timestamp).getTime()
             patient.isActive = !isNaN(diffMs) && diffMs <= (10 * 60 * 1000)
             patients[patientIndex] = patient
         }
@@ -305,7 +311,7 @@ export function mapSheetsToAppState(
         }
     }
 
-    alerts.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+    alerts.sort((a, b) => parseDate(b.timestamp).getTime() - parseDate(a.timestamp).getTime())
 
     return { patients, healthData, alerts }
 }

@@ -29,7 +29,7 @@ import {
 } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useApp } from '../context/AppContext'
-import { timeAgo, getPatientOnlineStatus } from '../utils'
+import { timeAgo, getPatientOnlineStatus, parseDate } from '../utils'
 import type { StatusClass } from '../types'
 import { saveAlertToSheets } from '../services/googleSheetsService'
 
@@ -159,7 +159,7 @@ export default function AlertDetail() {
   ]
 
   // Formatted date
-  const alertDate = new Date(alert.timestamp)
+  const alertDate = parseDate(alert.timestamp)
   const formattedFullDate = alertDate.toLocaleDateString('th-TH', {
     year: 'numeric',
     month: 'long',
@@ -437,7 +437,7 @@ export default function AlertDetail() {
                         </span>
                         <span className="text-[11px] text-slate-400 dark:text-slate-500 flex items-center gap-1">
                           <Clock size={11} />
-                          {new Date(note.time).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })} ({timeAgo(note.time)})
+                          {parseDate(note.time).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })} ({timeAgo(note.time)})
                         </span>
                       </div>
                       <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed font-normal">
