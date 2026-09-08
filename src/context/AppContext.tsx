@@ -1,5 +1,5 @@
 import { createContext, useContext, useReducer, useCallback, useEffect, ReactNode } from 'react'
-import { defaultSettings } from '../utils'
+import { defaultSettings, nowAsStoredTimestamp } from '../utils'
 import type { AppState, AppAction, PatientHealthData } from '../types'
 import { mapSheetsToAppState } from '../services/dataMapper'
 
@@ -91,7 +91,7 @@ function appReducer(state: AppState, action: AppAction): AppState {
         case 'ADD_ALERT_NOTE': {
             const updated = state.alerts.map(a =>
                 a.id === action.payload.alertId
-                    ? { ...a, notes: [...a.notes, { text: action.payload.text, time: new Date().toISOString(), by: action.payload.by }] }
+                    ? { ...a, notes: [...a.notes, { text: action.payload.text, time: nowAsStoredTimestamp(), by: action.payload.by }] }
                     : a
             )
             return { ...state, alerts: updated }

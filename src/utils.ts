@@ -15,6 +15,15 @@ export const defaultSettings: AppSettings = {
     dataRetentionDays: 15,
 }
 
+/** Escape a value for safe use as one CSV field: quotes commas/quotes/newlines, and
+ * neutralizes a leading =/+/-/@ so Excel/Sheets doesn't execute it as a formula. */
+export function csvField(value: unknown): string {
+    let s = String(value ?? '')
+    if (/^[=+\-@]/.test(s)) s = `'${s}`
+    if (/[",\n]/.test(s)) s = `"${s.replace(/"/g, '""')}"`
+    return s
+}
+
 export function getUserInitials(name?: string, email?: string): string {
     if (name && name.trim()) {
         const trimmed = name.trim()
@@ -92,12 +101,15 @@ export function parseDate(input?: string | number | Date | null): Date {
             .replace(/[+-]\d{2}:\d{2}$/, '')
             .replace(/[+-]\d{4}$/, '')
 
-        const match = withoutTz.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?/)
+        // Time part is optional so a bare "YYYY-MM-DD" (e.g. from <input type="date">) is
+        // treated as Bangkok midnight — consistent with full timestamps, so date-range
+        // filters compare against the same offset-corrected instant as alert timestamps.
+        const match = withoutTz.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?)?/)
         if (match) {
             const [, y, mo, d, h, mi, s, ms] = match
             const asUtcMs = Date.UTC(
                 Number(y), Number(mo) - 1, Number(d),
-                Number(h), Number(mi), Number(s),
+                Number(h || 0), Number(mi || 0), Number(s || 0),
                 Number((ms || '0').padEnd(3, '0'))
             )
             return new Date(asUtcMs - BANGKOK_OFFSET_MS)
@@ -111,6 +123,16 @@ export function parseDate(input?: string | number | Date | null): Date {
 
     const fallback = new Date(input as any)
     return isNaN(fallback.getTime()) ? new Date() : fallback
+}
+
+/**
+ * ใช้แทน `new Date().toISOString()` ทุกครั้งที่จะสร้าง timestamp "ตอนนี้" เพื่อเก็บ/ส่งไปที่อื่น
+ * (เช่น เวลาโน้ต, createdAt, lastSeen) — คืนค่าสตริงในรูปแบบเดียวกับที่ sensor/backend ใช้อยู่แล้ว
+ * (เวลา Asia/Bangkok ที่ติด 'Z' ผิดๆ) เพื่อให้ parseDate() แปลงกลับมาถูกต้องเป๊ะเมื่อถูกอ่านอีกครั้ง
+ * ถ้าใช้ new Date().toISOString() ตรงๆ (UTC จริง) parseDate จะหักออกอีก 7 ชม. ทำให้ค่าเพี้ยน
+ */
+export function nowAsStoredTimestamp(): string {
+    return new Date(Date.now() + BANGKOK_OFFSET_MS).toISOString()
 }
 
 export function timeAgo(isoString: string): string {

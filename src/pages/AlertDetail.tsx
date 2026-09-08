@@ -29,7 +29,7 @@ import {
 } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useApp } from '../context/AppContext'
-import { timeAgo, getPatientOnlineStatus, parseDate } from '../utils'
+import { timeAgo, getPatientOnlineStatus, parseDate, nowAsStoredTimestamp } from '../utils'
 import type { StatusClass } from '../types'
 import { saveAlertToSheets } from '../services/googleSheetsService'
 
@@ -110,7 +110,7 @@ export default function AlertDetail() {
     if (!alert) return
     setIsSubmitting(true)
     try {
-      const systemNote = { text: `เปลี่ยนสถานะเป็น "${newStatus}"`, time: new Date().toISOString(), by: actor }
+      const systemNote = { text: `เปลี่ยนสถานะเป็น "${newStatus}"`, time: nowAsStoredTimestamp(), by: actor }
       const updatedAlert = { ...alert, status: newStatus, statusClass: newStatusClass, notes: [...alert.notes, systemNote] }
       await saveAlertToSheets(updatedAlert)
       dispatch({ type: 'UPDATE_ALERT_STATUS', payload: { id: alert.id, status: newStatus, statusClass: newStatusClass } })
@@ -131,11 +131,11 @@ export default function AlertDetail() {
     try {
       let finalNotes = [...alert.notes]
       if (noteText.trim()) {
-        finalNotes.push({ text: noteText.trim(), time: new Date().toISOString(), by: actor })
+        finalNotes.push({ text: noteText.trim(), time: nowAsStoredTimestamp(), by: actor })
         dispatch({ type: 'ADD_ALERT_NOTE', payload: { alertId: alert.id, text: noteText.trim(), by: actor } })
       } else if (resolveAlert) {
         // Resolving without a note still needs an attribution record for the audit trail
-        const systemNote = { text: 'ปิดเคสเรียบร้อย', time: new Date().toISOString(), by: actor }
+        const systemNote = { text: 'ปิดเคสเรียบร้อย', time: nowAsStoredTimestamp(), by: actor }
         finalNotes.push(systemNote)
         dispatch({ type: 'ADD_ALERT_NOTE', payload: { alertId: alert.id, text: systemNote.text, by: actor } })
       }

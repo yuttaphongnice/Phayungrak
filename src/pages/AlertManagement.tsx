@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Search, Download, Eye, ChevronLeft, ChevronRight, Clock, CheckCircle, Calendar, X } from 'lucide-react'
 import { useApp } from '../context/AppContext'
-import { timeAgo, formatDateTime, parseDate } from '../utils'
+import { timeAgo, formatDateTime, parseDate, nowAsStoredTimestamp, csvField } from '../utils'
 import { motion, AnimatePresence } from 'framer-motion'
 import { saveAlertToSheets } from '../services/googleSheetsService'
 
@@ -40,7 +40,7 @@ export default function AlertManagement() {
   async function handleQuickResolve(alertId: string) {
     const alert = state.alerts.find(a => a.id === alertId)
     if (alert) {
-      const systemNote = { text: 'ปิดงานและจัดการเรียบร้อยแล้ว', time: new Date().toISOString(), by: actor }
+      const systemNote = { text: 'ปิดงานและจัดการเรียบร้อยแล้ว', time: nowAsStoredTimestamp(), by: actor }
       const updatedAlert = { ...alert, status: 'จัดการแล้ว', statusClass: 'resolved', notes: [...alert.notes, systemNote] }
       // Save to Google Sheets
       await saveAlertToSheets(updatedAlert)
@@ -57,7 +57,7 @@ export default function AlertManagement() {
   async function handleAcknowledge(alertId: string) {
     const alert = state.alerts.find(a => a.id === alertId)
     if (alert) {
-      const systemNote = { text: 'รับเรื่องและกำลังดำเนินการ', time: new Date().toISOString(), by: actor }
+      const systemNote = { text: 'รับเรื่องและกำลังดำเนินการ', time: nowAsStoredTimestamp(), by: actor }
       const updatedAlert = { ...alert, status: 'กำลังดำเนินการ', statusClass: 'pending', notes: [...alert.notes, systemNote] }
       await saveAlertToSheets(updatedAlert)
       dispatch({ type: 'ADD_ALERT_NOTE', payload: { alertId, text: systemNote.text, by: actor } })
@@ -102,9 +102,11 @@ export default function AlertManagement() {
           if (alertDate < start) return false
         }
         if (endDate) {
-          const end = parseDate(endDate)
-          end.setHours(23, 59, 59, 999) // include end of day
-          if (alertDate > end.getTime()) return false
+          // parseDate(endDate) is Bangkok midnight of that day — add just under 24h to
+          // include the whole day without using setHours, which mutates in the viewer's
+          // own local timezone and would drift from the Bangkok-based comparison above.
+          const endOfDay = parseDate(endDate).getTime() + 24 * 60 * 60 * 1000 - 1
+          if (alertDate > endOfDay) return false
         }
       }
 
@@ -119,7 +121,8 @@ export default function AlertManagement() {
     const headers = ['ID,ชื่อผู้ป่วย,ประเภท,ความรุนแรง,สถานะ,เวลา']
     const rows = filtered.map(
       a =>
-        `${a.id},${a.patientName},${a.type},${a.severity},${a.status},"${formatDateTime(a.timestamp)}"`
+        [a.id, a.patientName, a.type, a.severity, a.status, formatDateTime(a.timestamp)]
+          .map(csvField).join(',')
     )
     const csv = [...headers, ...rows].join('\n')
     const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' })

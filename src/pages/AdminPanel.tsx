@@ -10,7 +10,7 @@ import {
     Download, ChevronLeft, ChevronRight, ChevronUp, ChevronDown
 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
-import { parseDate } from '../utils'
+import { parseDate, nowAsStoredTimestamp, csvField } from '../utils'
 import {
     fetchAdminAccounts, saveAdminAccount, deleteAdminAccount,
     savePatientToSheets, GOOGLE_SCRIPT_URL, testSheetsConnection,
@@ -171,10 +171,10 @@ export default function AdminPanel() {
     const [logPage, setLogPage] = useState(1)
     const [logPageSize, setLogPageSize] = useState(10)
 
-    // Guard: ต้องเป็น admin
+    // Guard: ต้องเป็น admin (ยอมรับ "superadmin" ด้วยเผื่อบัญชีเก่าใน Sheet ยังไม่ได้อัปเดต role)
     useEffect(() => {
         const userRole = (state.settings.adminProfile?.role || '').toLowerCase().trim()
-        const isAllowed = ['admin', 'ผู้ดูแลระบบ'].includes(userRole)
+        const isAllowed = ['admin', 'ผู้ดูแลระบบ', 'superadmin'].includes(userRole)
         if (!isAllowed) {
             navigate('/', { replace: true })
         }
@@ -265,6 +265,12 @@ export default function AdminPanel() {
         }
     }, [loadRealDevices])
 
+    // Check the Sheets connection once on mount so the overview's "สถานะฐานข้อมูล" card
+    // never sits on the flat "ยังไม่ได้ทดสอบ" placeholder — no toast, this runs silently
+    useEffect(() => {
+        testSheetsConnection().then(setConnectionResult)
+    }, [])
+
     // Update pairing status locally when patients change, WITHOUT re-fetching network logs
     useEffect(() => {
         setDevices(prev => {
@@ -302,7 +308,7 @@ export default function AdminPanel() {
         } else {
             // Sheet reachable but genuinely empty — seed a default account for first-time setup
             setAdmins([
-                { id: '1', name: 'Admin User', email: 'admin@phayungrak.com', role: 'admin', status: 'active', createdAt: new Date().toISOString() },
+                { id: '1', name: 'Admin User', email: 'admin@phayungrak.com', role: 'admin', status: 'active', createdAt: nowAsStoredTimestamp() },
             ])
         }
         setLoadingAdmins(false)
@@ -370,7 +376,7 @@ export default function AdminPanel() {
             name: deviceForm.name.trim() || `ไม้เท้า (${cleanMac.slice(-8)})`,
             mac: cleanMac,
             patientId: deviceForm.patientId || '',
-            lastSeen: new Date().toISOString(),
+            lastSeen: nowAsStoredTimestamp(),
             status: 'online',
             logCount: 0,
         }
@@ -381,7 +387,7 @@ export default function AdminPanel() {
             mac: newDevice.mac,
             name: newDevice.name,
             patientId: newDevice.patientId,
-            registeredAt: new Date().toISOString(),
+            registeredAt: nowAsStoredTimestamp(),
         })
         setSavingDevice(false)
 
@@ -647,6 +653,12 @@ export default function AdminPanel() {
         setLogPage(1)
     }, [logSearch, logFilter, logPageSize])
 
+    // Clamp separately from the reset above so a background sync that shrinks the alert
+    // list (not a search/filter change) can't leave logPage pointing past the last page
+    useEffect(() => {
+        setLogPage(p => Math.min(p, logTotalPages))
+    }, [logTotalPages])
+
     const toggleLogSort = (field: 'timestamp' | 'severityClass' | 'statusClass') => {
         if (logSortField === field) {
             setLogSortDir(dir => dir === 'asc' ? 'desc' : 'asc')
@@ -659,7 +671,8 @@ export default function AdminPanel() {
     const exportAlertLogsCSV = () => {
         const headers = ['ID,วัน-เวลา,ผู้ป่วย,ประเภทการแจ้งเตือน,ระดับความรุนแรง,สถานะ,ผู้จัดการเคส']
         const rows = filteredAlerts.map(a =>
-            `${a.id},"${formatDate(a.timestamp)}",${a.patientName},${a.type},${a.severity},${a.status},${getLastHandler(a) || ''}`
+            [a.id, formatDate(a.timestamp), a.patientName, a.type, a.severity, a.status, getLastHandler(a) || '']
+                .map(csvField).join(',')
         )
         const csv = [...headers, ...rows].join('\n')
         const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' })
@@ -673,8 +686,7 @@ export default function AdminPanel() {
     }
 
     const maskUrl = (url: string) => {
-        if (!url) return url
-        if (url.length <= 24) return url
+        if (!url || url.length <= 50) return url
         return `${url.slice(0, 40)}…${url.slice(-10)}`
     }
 
@@ -743,7 +755,7 @@ export default function AdminPanel() {
                             <Icon size={16} />
                             <span>{tab.label}</span>
                             {tab.badge !== undefined && (
-                                <span className={`text-[11px] font-bold px-1.5 py-0.2 rounded-full ${
+                                <span className={`text-[11px] font-bold px-1.5 py-0.5 rounded-full ${
                                     tab.badgeColor || (isActive ? 'bg-purple-100 text-purple-700 dark:bg-purple-900/60 dark:text-purple-300' : 'bg-gray-200 dark:bg-slate-600 text-gray-700 dark:text-gray-300')
                                 }`}>
                                     {tab.badge}
@@ -758,7 +770,7 @@ export default function AdminPanel() {
             {activeTab === 'overview' && (
                 <div className="space-y-6">
                     <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                        <div className="glass-panel p-5 rounded-2xl">
+                        <div className="glass-panel p-5 rounded-2xl shadow-md dark:shadow-none">
                             <div className="flex items-center justify-between mb-3">
                                 <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">ผู้ป่วยในระบบ</span>
                                 <span className="p-2 rounded-xl bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400">
@@ -772,7 +784,7 @@ export default function AdminPanel() {
                             </p>
                         </div>
 
-                        <div className="glass-panel p-5 rounded-2xl">
+                        <div className="glass-panel p-5 rounded-2xl shadow-md dark:shadow-none">
                             <div className="flex items-center justify-between mb-3">
                                 <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">ไม้เท้าทั้งหมด</span>
                                 <span className="p-2 rounded-xl bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400">
@@ -786,7 +798,7 @@ export default function AdminPanel() {
                             </p>
                         </div>
 
-                        <div className={`glass-panel p-5 rounded-2xl transition-colors ${criticalAlerts > 0 ? 'bg-red-50/60 dark:bg-red-950/20 ring-1 ring-red-200 dark:ring-red-900/50' : ''}`}>
+                        <div className={`glass-panel p-5 rounded-2xl shadow-md dark:shadow-none transition-colors ${criticalAlerts > 0 ? 'bg-red-50/60 dark:bg-red-950/20 ring-1 ring-red-200 dark:ring-red-900/50' : ''}`}>
                             <div className="flex items-center justify-between mb-3">
                                 <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">แจ้งเตือนวิกฤต</span>
                                 <span className={`p-2 rounded-xl ${criticalAlerts > 0 ? 'bg-red-100 dark:bg-red-900/40 text-red-600 dark:text-red-400' : 'bg-gray-100 dark:bg-slate-800 text-gray-400 dark:text-gray-500'}`}>
@@ -802,7 +814,7 @@ export default function AdminPanel() {
                             </p>
                         </div>
 
-                        <div className="glass-panel p-5 rounded-2xl">
+                        <div className="glass-panel p-5 rounded-2xl shadow-md dark:shadow-none">
                             <div className="flex items-center justify-between mb-3">
                                 <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">สถานะฐานข้อมูล</span>
                                 <span className={`p-2 rounded-xl ${
@@ -816,19 +828,19 @@ export default function AdminPanel() {
                                 </span>
                             </div>
                             {connectionResult === null ? (
-                                <p className="text-xl font-bold text-gray-400 dark:text-gray-500 flex items-center gap-1.5 mt-1">
-                                    <Server size={20} /> ยังไม่ได้ทดสอบ
+                                <p className="text-xl font-bold text-gray-400 dark:text-gray-500 flex items-center gap-1.5">
+                                    <Server size={18} /> ยังไม่ได้ทดสอบ
                                 </p>
                             ) : connectionResult.success ? (
-                                <p className="text-xl font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5 mt-1">
-                                    <CheckCircle2 size={20} /> เชื่อมต่อปกติ
+                                <p className="text-xl font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+                                    <CheckCircle2 size={18} /> เชื่อมต่อปกติ
                                 </p>
                             ) : (
-                                <p className="text-xl font-bold text-red-600 dark:text-red-400 flex items-center gap-1.5 mt-1">
-                                    <XCircle size={20} /> เชื่อมต่อล้มเหลว
+                                <p className="text-xl font-bold text-red-600 dark:text-red-400 flex items-center gap-1.5">
+                                    <XCircle size={18} /> เชื่อมต่อล้มเหลว
                                 </p>
                             )}
-                            <p className="text-xs text-gray-400 mt-2 flex items-center gap-1.5" title={connectionResult && !connectionResult.success ? connectionResult.error : undefined}>
+                            <p className="text-xs text-gray-400 mt-1 flex items-center gap-1.5" title={connectionResult && !connectionResult.success ? connectionResult.error : undefined}>
                                 <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                                     connectionResult === null
                                         ? 'bg-gray-400 dark:bg-gray-500'
@@ -849,7 +861,7 @@ export default function AdminPanel() {
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                         <div
                             onClick={() => setActiveTab('devices')}
-                            className="glass-panel p-5 rounded-2xl cursor-pointer hover:border-purple-300 transition-all group"
+                            className="glass-panel p-5 rounded-2xl cursor-pointer hover:border-purple-300 hover:shadow-lg hover:-translate-y-0.5 transition-all group"
                         >
                             <div className="flex items-center gap-3 mb-2">
                                 <div className="p-2.5 rounded-xl bg-purple-100 dark:bg-purple-900/30 text-purple-600 group-hover:scale-105 transition-transform">
@@ -867,7 +879,7 @@ export default function AdminPanel() {
 
                         <div
                             onClick={() => setActiveTab('thresholds')}
-                            className="glass-panel p-5 rounded-2xl cursor-pointer hover:border-indigo-300 transition-all group"
+                            className="glass-panel p-5 rounded-2xl cursor-pointer hover:border-indigo-300 hover:shadow-lg hover:-translate-y-0.5 transition-all group"
                         >
                             <div className="flex items-center gap-3 mb-2">
                                 <div className="p-2.5 rounded-xl bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 group-hover:scale-105 transition-transform">
@@ -885,7 +897,7 @@ export default function AdminPanel() {
 
                         <div
                             onClick={() => setActiveTab('system')}
-                            className="glass-panel p-5 rounded-2xl cursor-pointer hover:border-emerald-300 transition-all group"
+                            className="glass-panel p-5 rounded-2xl cursor-pointer hover:border-emerald-300 hover:shadow-lg hover:-translate-y-0.5 transition-all group"
                         >
                             <div className="flex items-center gap-3 mb-2">
                                 <div className="p-2.5 rounded-xl bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 group-hover:scale-105 transition-transform">

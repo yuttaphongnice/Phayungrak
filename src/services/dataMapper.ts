@@ -1,6 +1,6 @@
 import { BleRow } from './googleSheetsService'
 import { Patient, HealthDataMap, Alert, HeartRateEntry, TemperatureEntry, AppState } from '../types'
-import { parseDate } from '../utils'
+import { parseDate, nowAsStoredTimestamp } from '../utils'
 
 export function mapSheetsToPatients(rawPatients: any[]): Patient[] {
     return rawPatients.map(p => ({
@@ -67,9 +67,9 @@ export function mapSheetsToAppState(
             if (typeof rawNotes === 'string') {
                 try {
                     const parsed = JSON.parse(rawNotes)
-                    parsedNotes = Array.isArray(parsed) ? parsed : [{ text: rawNotes, time: row.timestamp || new Date().toISOString() }]
+                    parsedNotes = Array.isArray(parsed) ? parsed : [{ text: rawNotes, time: row.timestamp || nowAsStoredTimestamp() }]
                 } catch {
-                    parsedNotes = [{ text: rawNotes, time: row.timestamp || new Date().toISOString() }]
+                    parsedNotes = [{ text: rawNotes, time: row.timestamp || nowAsStoredTimestamp() }]
                 }
             } else if (Array.isArray(rawNotes)) {
                 parsedNotes = rawNotes
@@ -86,7 +86,7 @@ export function mapSheetsToAppState(
             severityClass: row.severityClass as any,
             status: row.status || '',
             statusClass: row.statusClass as any,
-            timestamp: row.timestamp || new Date().toISOString(),
+            timestamp: row.timestamp || nowAsStoredTimestamp(),
             description: row.description || row.location || '',
             notes: parsedNotes
         }
@@ -228,8 +228,11 @@ export function mapSheetsToAppState(
                 prevIsFall = false
             }
 
+            // ค่า BPM ที่ขาดหาย/อ่านไม่ได้ไม่ควรนับเป็น "ปกติ" (จะไปเคลียร์ episode ที่ยังไม่จบจริง)
+            const hasValidBpm = Number.isFinite(row.avg_bpm) && row.avg_bpm > 0
+
             // ตรวจจับอัตราการเต้นของหัวใจผิดปกติ (สูงกว่าเกณฑ์)
-            const isHrHigh = row.avg_bpm >= settings.heartRateThreshold.max
+            const isHrHigh = hasValidBpm && row.avg_bpm >= settings.heartRateThreshold.max
             if (isHrHigh && !prevIsHrHigh) {
                 const alertId = `hr-high-${patient.id}-${row.timestamp}`
                 const existingRemote = alerts.find(a => a.id === alertId)
@@ -255,12 +258,12 @@ export function mapSheetsToAppState(
             if (isHrHigh) {
                 prevIsHrHigh = true
                 hrHighNormalStreak = 0
-            } else if (++hrHighNormalStreak >= NORMAL_STREAK_TO_CLEAR) {
+            } else if (hasValidBpm && ++hrHighNormalStreak >= NORMAL_STREAK_TO_CLEAR) {
                 prevIsHrHigh = false
             }
 
             // ตรวจจับอัตราการเต้นของหัวใจต่ำกว่าเกณฑ์
-            const isHrLow = row.avg_bpm > 0 && row.avg_bpm <= settings.heartRateThreshold.min
+            const isHrLow = hasValidBpm && row.avg_bpm <= settings.heartRateThreshold.min
             if (isHrLow && !prevIsHrLow) {
                 const alertId = `hr-low-${patient.id}-${row.timestamp}`
                 const existingRemote = alerts.find(a => a.id === alertId)
@@ -286,12 +289,13 @@ export function mapSheetsToAppState(
             if (isHrLow) {
                 prevIsHrLow = true
                 hrLowNormalStreak = 0
-            } else if (++hrLowNormalStreak >= NORMAL_STREAK_TO_CLEAR) {
+            } else if (hasValidBpm && ++hrLowNormalStreak >= NORMAL_STREAK_TO_CLEAR) {
                 prevIsHrLow = false
             }
 
-            // ตรวจจับอุณหภูมิร่างกายสูงผิดปกติ (มีไข้สูง)
-            const isTempHigh = row.temp >= settings.temperatureThreshold.max && row.temp > 0
+            // ตรวจจับอุณหภูมิร่างกายสูงผิดปกติ (มีไข้สูง) — ค่าที่ขาดหาย/อ่านไม่ได้ไม่นับเป็น "ปกติ"
+            const hasValidTemp = Number.isFinite(row.temp) && row.temp > 0
+            const isTempHigh = hasValidTemp && row.temp >= settings.temperatureThreshold.max
             if (isTempHigh && !prevIsTempHigh) {
                 const alertId = `temp-high-${patient.id}-${row.timestamp}`
                 const existingRemote = alerts.find(a => a.id === alertId)
@@ -317,7 +321,7 @@ export function mapSheetsToAppState(
             if (isTempHigh) {
                 prevIsTempHigh = true
                 tempHighNormalStreak = 0
-            } else if (++tempHighNormalStreak >= NORMAL_STREAK_TO_CLEAR) {
+            } else if (hasValidTemp && ++tempHighNormalStreak >= NORMAL_STREAK_TO_CLEAR) {
                 prevIsTempHigh = false
             }
         }
