@@ -5,6 +5,7 @@ services:
       dockerfile: Dockerfile
       args:
         VITE_GOOGLE_SCRIPT_URL: ${VITE_GOOGLE_SCRIPT_URL}
+        VITE_GOOGLE_SCRIPT_API_KEY: ${VITE_GOOGLE_SCRIPT_API_KEY}
     container_name: phayungrak-dashboard
     restart: unless-stopped
     ports:

@@ -91,7 +91,7 @@ function appReducer(state: AppState, action: AppAction): AppState {
         case 'ADD_ALERT_NOTE': {
             const updated = state.alerts.map(a =>
                 a.id === action.payload.alertId
-                    ? { ...a, notes: [...a.notes, { text: action.payload.text, time: new Date().toISOString() }] }
+                    ? { ...a, notes: [...a.notes, { text: action.payload.text, time: new Date().toISOString(), by: action.payload.by }] }
                     : a
             )
             return { ...state, alerts: updated }

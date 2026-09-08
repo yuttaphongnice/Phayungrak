@@ -66,6 +66,7 @@ export type HealthDataMap = Record<string, PatientHealthData>
 export interface AlertNote {
     text: string
     time: string
+    by?: string
 }
 
 export type SeverityClass = 'critical' | 'warning' | 'info'
@@ -110,7 +111,7 @@ export interface AdminAccount {
     id: string
     name: string
     email: string
-    role: 'superadmin' | 'admin' | 'doctor' | 'nurse' | 'viewer'
+    role: 'admin' | 'doctor' | 'nurse' | 'viewer'
     status: 'active' | 'inactive'
     createdAt?: string
 }
@@ -155,7 +156,7 @@ export type AppAction =
     | { type: 'DELETE_PATIENT'; payload: string }
     | { type: 'UPDATE_MEDICAL'; payload: { patientId: string; medical: Partial<Medical> } }
     | { type: 'UPDATE_ALERT_STATUS'; payload: { id: string; status: string; statusClass: StatusClass } }
-    | { type: 'ADD_ALERT_NOTE'; payload: { alertId: string; text: string } }
+    | { type: 'ADD_ALERT_NOTE'; payload: { alertId: string; text: string; by?: string } }
     | { type: 'UPDATE_SETTINGS'; payload: Partial<AppSettings> }
     | { type: 'ADD_TOAST'; payload: { id: number; message: string; type: 'success' | 'error' | 'info' } }
     | { type: 'REMOVE_TOAST'; payload: number }

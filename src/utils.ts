@@ -65,6 +65,9 @@ export function calculateHealthScore(patientId: string, healthDataMap: HealthDat
     return Math.max(0, Math.min(100, score))
 }
 
+// Thailand does not observe daylight saving, so its UTC offset is always fixed.
+const BANGKOK_OFFSET_MS = 7 * 60 * 60 * 1000
+
 export function parseDate(input?: string | number | Date | null): Date {
     if (!input) return new Date()
     if (input instanceof Date) return input
@@ -80,12 +83,25 @@ export function parseDate(input?: string | number | Date | null): Date {
         }
 
         // Remove trailing 'Z' or timezone offsets (e.g. +07:00, +00:00, -05:00)
-        // because the sensor and backend are already providing Thailand local time directly.
-        // Stripping 'Z' allows JavaScript to parse it as local time without adding +7 hours.
+        // because the sensor and backend stamp rows with Thailand wall-clock time but
+        // mislabel it with a UTC/offset marker. Interpret the remaining digits as
+        // Asia/Bangkok time explicitly (rather than the viewer's own device timezone)
+        // so the resulting instant is correct no matter where/how the site is opened.
         const withoutTz = trimmed
             .replace(/Z$/i, '')
             .replace(/[+-]\d{2}:\d{2}$/, '')
             .replace(/[+-]\d{4}$/, '')
+
+        const match = withoutTz.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?/)
+        if (match) {
+            const [, y, mo, d, h, mi, s, ms] = match
+            const asUtcMs = Date.UTC(
+                Number(y), Number(mo) - 1, Number(d),
+                Number(h), Number(mi), Number(s),
+                Number((ms || '0').padEnd(3, '0'))
+            )
+            return new Date(asUtcMs - BANGKOK_OFFSET_MS)
+        }
 
         const parsed = new Date(withoutTz)
         if (!isNaN(parsed.getTime())) {
@@ -121,6 +137,7 @@ export function formatDateTime(isoString: string): string {
         year: 'numeric',
         hour: '2-digit',
         minute: '2-digit',
+        timeZone: 'Asia/Bangkok',
     })
 }
 

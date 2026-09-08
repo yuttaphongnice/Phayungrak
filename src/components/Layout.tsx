@@ -173,8 +173,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             )
           })}
 
-          {/* Admin Panel — superadmin or admin */}
-          {['superadmin', 'admin', 'ผู้ดูแลระบบ'].includes((state.settings.adminProfile?.role || '').toLowerCase().trim()) && (
+          {/* Admin Panel — admin only */}
+          {['admin', 'ผู้ดูแลระบบ'].includes((state.settings.adminProfile?.role || '').toLowerCase().trim()) && (
             <Link
               to="/admin"
               onClick={() => setSidebarOpen(false)}

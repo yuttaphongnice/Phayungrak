@@ -42,6 +42,7 @@ export default function AlertDetail() {
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const alert = state.alerts.find(a => a.id === id)
+  const actor = state.settings.adminProfile?.name || state.settings.adminProfile?.email || 'ไม่ทราบผู้ใช้'
 
   if (!alert) {
     return (
@@ -109,9 +110,11 @@ export default function AlertDetail() {
     if (!alert) return
     setIsSubmitting(true)
     try {
-      const updatedAlert = { ...alert, status: newStatus, statusClass: newStatusClass }
+      const systemNote = { text: `เปลี่ยนสถานะเป็น "${newStatus}"`, time: new Date().toISOString(), by: actor }
+      const updatedAlert = { ...alert, status: newStatus, statusClass: newStatusClass, notes: [...alert.notes, systemNote] }
       await saveAlertToSheets(updatedAlert)
       dispatch({ type: 'UPDATE_ALERT_STATUS', payload: { id: alert.id, status: newStatus, statusClass: newStatusClass } })
+      dispatch({ type: 'ADD_ALERT_NOTE', payload: { alertId: alert.id, text: systemNote.text, by: actor } })
       addToast(`อัปเดตสถานะเป็น "${newStatus}" เรียบร้อย`, 'success')
     } catch (e) {
       addToast('เกิดข้อผิดพลาดในการบันทึกสถานะ', 'error')
@@ -128,8 +131,13 @@ export default function AlertDetail() {
     try {
       let finalNotes = [...alert.notes]
       if (noteText.trim()) {
-        finalNotes.push({ text: noteText.trim(), time: new Date().toISOString() })
-        dispatch({ type: 'ADD_ALERT_NOTE', payload: { alertId: alert.id, text: noteText.trim() } })
+        finalNotes.push({ text: noteText.trim(), time: new Date().toISOString(), by: actor })
+        dispatch({ type: 'ADD_ALERT_NOTE', payload: { alertId: alert.id, text: noteText.trim(), by: actor } })
+      } else if (resolveAlert) {
+        // Resolving without a note still needs an attribution record for the audit trail
+        const systemNote = { text: 'ปิดเคสเรียบร้อย', time: new Date().toISOString(), by: actor }
+        finalNotes.push(systemNote)
+        dispatch({ type: 'ADD_ALERT_NOTE', payload: { alertId: alert.id, text: systemNote.text, by: actor } })
       }
 
       if (resolveAlert) {
@@ -164,11 +172,13 @@ export default function AlertDetail() {
     year: 'numeric',
     month: 'long',
     day: 'numeric',
+    timeZone: 'Asia/Bangkok',
   })
   const formattedTime = alertDate.toLocaleTimeString('th-TH', {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
+    timeZone: 'Asia/Bangkok',
   })
 
   return (
@@ -433,11 +443,11 @@ export default function AlertDetail() {
                       <div className="flex items-center justify-between gap-2 mb-1.5">
                         <span className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 flex items-center gap-1">
                           <User size={12} />
-                          เจ้าหน้าที่ดูแล
+                          {note.by || 'เจ้าหน้าที่ดูแล'}
                         </span>
                         <span className="text-[11px] text-slate-400 dark:text-slate-500 flex items-center gap-1">
                           <Clock size={11} />
-                          {parseDate(note.time).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })} ({timeAgo(note.time)})
+                          {parseDate(note.time).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' })} ({timeAgo(note.time)})
                         </span>
                       </div>
                       <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed font-normal">

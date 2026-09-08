@@ -10,7 +10,7 @@
 2. **`docker-compose.yml`**: ไฟล์ตั้งค่ารัน Container ได้ในคำสั่งเดียว
 3. **`nginx.conf`**: การตั้งค่า Nginx Web Server สำหรับ SPA React Router, Gzip Compression, และ Caching
 4. **`.dockerignore`**: ละเว้นไฟล์ที่ไม่จำเป็น เพื่อให้การ Build รวดเร็วและ Image มีขนาดเล็ก
-5. **`.env.example`**: ตัวอย่างการตั้งค่า Environment Variable (`VITE_GOOGLE_SCRIPT_URL`)
+5. **`.env.example`**: ตัวอย่างการตั้งค่า Environment Variable (`VITE_GOOGLE_SCRIPT_URL`, `VITE_GOOGLE_SCRIPT_API_KEY`)
 
 ---
 
@@ -38,7 +38,10 @@
 
 1. **Build Image:**
    ```bash
-   docker build --build-arg VITE_GOOGLE_SCRIPT_URL="https://script.google.com/macros/s/AKfycbzcZD3p20miLRsxbWnBE9VfF9t34n_ym37mZzKS6xolqOer8beJTqxDDJA0EI4jl-7H/exec" -t phayungrak-dashboard .
+   docker build \
+     --build-arg VITE_GOOGLE_SCRIPT_URL="https://script.google.com/macros/s/AKfycbzcZD3p20miLRsxbWnBE9VfF9t34n_ym37mZzKS6xolqOer8beJTqxDDJA0EI4jl-7H/exec" \
+     --build-arg VITE_GOOGLE_SCRIPT_API_KEY="YOUR_OWN_LONG_RANDOM_SECRET" \
+     -t phayungrak-dashboard .
    ```
 
 2. **Run Container:**

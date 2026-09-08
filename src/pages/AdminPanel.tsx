@@ -6,9 +6,11 @@ import {
     X, Check, AlertTriangle, Activity, Wifi, Save, Eye, EyeOff,
     Search, RefreshCw, ShieldCheck, ShieldOff, Heart, Thermometer,
     Database, CheckCircle2, XCircle, Link2, Unlink, Server,
-    Radio, Copy, HardDrive, RefreshCcw, FileText
+    Radio, Copy, HardDrive, RefreshCcw, FileText,
+    Download, ChevronLeft, ChevronRight, ChevronUp, ChevronDown
 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
+import { parseDate } from '../utils'
 import {
     fetchAdminAccounts, saveAdminAccount, deleteAdminAccount,
     savePatientToSheets, GOOGLE_SCRIPT_URL, testSheetsConnection,
@@ -20,7 +22,6 @@ import type { AdminAccount, Patient } from '../types'
 type Tab = 'overview' | 'devices' | 'admins' | 'thresholds' | 'system' | 'logs'
 
 const ROLE_LABELS: Record<string, string> = {
-    superadmin: 'Super Admin',
     admin: 'Admin',
     doctor: 'Doctor',
     nurse: 'Nurse',
@@ -28,18 +29,18 @@ const ROLE_LABELS: Record<string, string> = {
 }
 
 const ROLE_COLORS: Record<string, string> = {
-    superadmin: 'bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300',
     admin: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300',
     doctor: 'bg-teal-100 text-teal-700 dark:bg-teal-900/40 dark:text-teal-300',
     nurse: 'bg-pink-100 text-pink-700 dark:bg-pink-900/40 dark:text-pink-300',
     viewer: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400',
 }
 
-// Some existing sheet rows still hold the old Thai role values from before roles were standardized to English
+// Some existing sheet rows still hold old role values from before roles were standardized/simplified
 const LEGACY_ROLE_MAP: Record<string, AdminAccount['role']> = {
     'หมอ': 'doctor',
     'พยาบาล': 'nurse',
     'ผู้ดูแลระบบ': 'admin',
+    'superadmin': 'admin',
 }
 const normalizeRole = (role: string): AdminAccount['role'] =>
     (LEGACY_ROLE_MAP[role] ?? role) as AdminAccount['role']
@@ -56,6 +57,19 @@ const SEVERITY_COLORS: Record<string, string> = {
 }
 
 const MAC_PATTERN = /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/
+
+function getPaginationRange(currentPage: number, totalPages: number): (number | string)[] {
+    if (totalPages <= 7) {
+        return Array.from({ length: totalPages }, (_, i) => i + 1)
+    }
+    if (currentPage <= 3) {
+        return [1, 2, 3, 4, '...', totalPages]
+    }
+    if (currentPage >= totalPages - 2) {
+        return [1, '...', totalPages - 3, totalPages - 2, totalPages - 1, totalPages]
+    }
+    return [1, '...', currentPage - 1, currentPage, currentPage + 1, '...', totalPages]
+}
 
 const STATUS_ALERT_COLORS: Record<string, string> = {
     resolved: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
@@ -147,17 +161,20 @@ export default function AdminPanel() {
     const [connectionResult, setConnectionResult] = useState<{ success: boolean; latencyMs: number; error?: string } | null>(null)
     const [forceSyncing, setForceSyncing] = useState(false)
     const [copiedUrl, setCopiedUrl] = useState(false)
+    const [showFullUrl, setShowFullUrl] = useState(false)
 
     // Alert log state
     const [logSearch, setLogSearch] = useState('')
     const [logSortField, setLogSortField] = useState<'timestamp' | 'severityClass' | 'statusClass'>('timestamp')
     const [logSortDir, setLogSortDir] = useState<'asc' | 'desc'>('desc')
     const [logFilter, setLogFilter] = useState<'all' | 'critical' | 'warning' | 'resolved'>('all')
+    const [logPage, setLogPage] = useState(1)
+    const [logPageSize, setLogPageSize] = useState(10)
 
-    // Guard: ต้องเป็น superadmin หรือ admin
+    // Guard: ต้องเป็น admin
     useEffect(() => {
         const userRole = (state.settings.adminProfile?.role || '').toLowerCase().trim()
-        const isAllowed = ['superadmin', 'admin', 'ผู้ดูแลระบบ'].includes(userRole)
+        const isAllowed = ['admin', 'ผู้ดูแลระบบ'].includes(userRole)
         if (!isAllowed) {
             navigate('/', { replace: true })
         }
@@ -194,7 +211,7 @@ export default function AdminPanel() {
                         logMap.set(cleanMac, { lastSeen: r.timestamp || '', count: 1 })
                     } else {
                         existing.count++
-                        if (r.timestamp && (!existing.lastSeen || new Date(r.timestamp).getTime() > new Date(existing.lastSeen).getTime())) {
+                        if (r.timestamp && (!existing.lastSeen || parseDate(r.timestamp).getTime() > parseDate(existing.lastSeen).getTime())) {
                             existing.lastSeen = r.timestamp
                         }
                     }
@@ -211,7 +228,7 @@ export default function AdminPanel() {
                     if (!d.mac) continue
                     const cleanMac = String(d.mac).trim().toUpperCase()
                     const info = logMap.get(cleanMac)
-                    const lastTime = info?.lastSeen ? new Date(info.lastSeen).getTime() : 0
+                    const lastTime = info?.lastSeen ? parseDate(info.lastSeen).getTime() : 0
                     // If last log is within last 12 hours (today), consider online
                     const isOnline = lastTime > 0 && (now - lastTime) < (12 * 60 * 60 * 1000)
                     const pairedPatient = currentPatients.find(
@@ -283,10 +300,9 @@ export default function AdminPanel() {
                 createdAt: a.createdAt || '',
             })))
         } else {
-            // Sheet reachable but genuinely empty — seed default accounts for first-time setup
+            // Sheet reachable but genuinely empty — seed a default account for first-time setup
             setAdmins([
-                { id: '1', name: 'Super Admin', email: 'superadmin@phayungrak.com', role: 'superadmin', status: 'active', createdAt: new Date().toISOString() },
-                { id: '2', name: 'Admin User', email: 'admin@phayungrak.com', role: 'admin', status: 'active', createdAt: new Date().toISOString() },
+                { id: '1', name: 'Admin User', email: 'admin@phayungrak.com', role: 'admin', status: 'active', createdAt: new Date().toISOString() },
             ])
         }
         setLoadingAdmins(false)
@@ -624,13 +640,59 @@ export default function AdminPanel() {
             })
     }, [state.alerts, logSearch, logFilter, logSortField, logSortDir])
 
+    const logTotalPages = Math.max(1, Math.ceil(filteredAlerts.length / logPageSize))
+    const paginatedAlerts = filteredAlerts.slice((logPage - 1) * logPageSize, logPage * logPageSize)
+
+    useEffect(() => {
+        setLogPage(1)
+    }, [logSearch, logFilter, logPageSize])
+
+    const toggleLogSort = (field: 'timestamp' | 'severityClass' | 'statusClass') => {
+        if (logSortField === field) {
+            setLogSortDir(dir => dir === 'asc' ? 'desc' : 'asc')
+        } else {
+            setLogSortField(field)
+            setLogSortDir('asc')
+        }
+    }
+
+    const exportAlertLogsCSV = () => {
+        const headers = ['ID,วัน-เวลา,ผู้ป่วย,ประเภทการแจ้งเตือน,ระดับความรุนแรง,สถานะ,ผู้จัดการเคส']
+        const rows = filteredAlerts.map(a =>
+            `${a.id},"${formatDate(a.timestamp)}",${a.patientName},${a.type},${a.severity},${a.status},${getLastHandler(a) || ''}`
+        )
+        const csv = [...headers, ...rows].join('\n')
+        const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' })
+        const url = URL.createObjectURL(blob)
+        const link = document.createElement('a')
+        link.href = url
+        link.download = `alert_logs_${new Date().toISOString().slice(0, 10)}.csv`
+        link.click()
+        URL.revokeObjectURL(url)
+        addToast('ดาวน์โหลด CSV ประวัติแจ้งเตือนสำเร็จ', 'success')
+    }
+
+    const maskUrl = (url: string) => {
+        if (!url) return url
+        if (url.length <= 24) return url
+        return `${url.slice(0, 40)}…${url.slice(-10)}`
+    }
+
+    const getLastHandler = (alert: typeof state.alerts[number]) => {
+        for (let i = alert.notes.length - 1; i >= 0; i--) {
+            if (alert.notes[i].by) return alert.notes[i].by
+        }
+        return null
+    }
+
     const formatDate = (iso: string) => {
         if (!iso) return '-'
         try {
             return new Intl.DateTimeFormat('th-TH', {
                 dateStyle: 'short',
                 timeStyle: 'short',
-            }).format(new Date(iso))
+                timeZone: 'Asia/Bangkok',
+            }).format(parseDate(iso))
         } catch {
             return iso
         }
@@ -712,7 +774,7 @@ export default function AdminPanel() {
 
                         <div className="glass-panel p-5 rounded-2xl">
                             <div className="flex items-center justify-between mb-3">
-                                <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">ไม้เท้าทั้งหมด (ในชีต)</span>
+                                <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">ไม้เท้าทั้งหมด</span>
                                 <span className="p-2 rounded-xl bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400">
                                     <Radio size={18} />
                                 </span>
@@ -1318,7 +1380,6 @@ export default function AdminPanel() {
                                                 onChange={e => setFormData(f => ({ ...f, role: e.target.value as any }))}
                                                 className="w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900/80 text-sm focus:outline-none"
                                             >
-                                                <option value="superadmin">Super Admin</option>
                                                 <option value="admin">Admin</option>
                                                 <option value="doctor">Doctor</option>
                                                 <option value="nurse">Nurse</option>
@@ -1415,7 +1476,7 @@ export default function AdminPanel() {
                                                 </td>
                                                 <td className="px-4 py-3.5">
                                                     <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold ${ROLE_COLORS[admin.role] || ROLE_COLORS.viewer}`}>
-                                                        {admin.role === 'superadmin' ? <ShieldCheck size={11} /> : admin.role === 'admin' ? <Shield size={11} /> : <ShieldOff size={11} />}
+                                                        {admin.role === 'admin' ? <ShieldCheck size={11} /> : <ShieldOff size={11} />}
                                                         {ROLE_LABELS[admin.role] || admin.role}
                                                     </span>
                                                 </td>
@@ -1693,21 +1754,35 @@ export default function AdminPanel() {
                         <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-800 space-y-3">
                             <div className="flex items-center justify-between">
                                 <span className="text-xs font-semibold text-gray-500 uppercase">Apps Script Webhook Endpoint</span>
-                                <button
-                                    onClick={() => {
-                                        navigator.clipboard.writeText(GOOGLE_SCRIPT_URL || '')
-                                        setCopiedUrl(true)
-                                        setTimeout(() => setCopiedUrl(false), 2000)
-                                    }}
-                                    className="text-xs text-indigo-600 dark:text-indigo-400 flex items-center gap-1 hover:underline"
-                                >
-                                    {copiedUrl ? <Check size={13} /> : <Copy size={13} />}
-                                    {copiedUrl ? 'คัดลอกแล้ว' : 'คัดลอก URL'}
-                                </button>
+                                <div className="flex items-center gap-3">
+                                    <button
+                                        onClick={() => setShowFullUrl(v => !v)}
+                                        className="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-1 hover:underline"
+                                    >
+                                        {showFullUrl ? <EyeOff size={13} /> : <Eye size={13} />}
+                                        {showFullUrl ? 'ซ่อน URL' : 'แสดง URL เต็ม'}
+                                    </button>
+                                    <button
+                                        onClick={() => {
+                                            navigator.clipboard.writeText(GOOGLE_SCRIPT_URL || '')
+                                            setCopiedUrl(true)
+                                            setTimeout(() => setCopiedUrl(false), 2000)
+                                        }}
+                                        className="text-xs text-indigo-600 dark:text-indigo-400 flex items-center gap-1 hover:underline"
+                                    >
+                                        {copiedUrl ? <Check size={13} /> : <Copy size={13} />}
+                                        {copiedUrl ? 'คัดลอกแล้ว' : 'คัดลอก URL'}
+                                    </button>
+                                </div>
                             </div>
                             <code className="block text-xs font-mono bg-white dark:bg-slate-800 p-2.5 rounded-xl text-slate-600 dark:text-slate-300 break-all border border-slate-200 dark:border-slate-700">
-                                {GOOGLE_SCRIPT_URL || '(ไม่ได้ตั้งค่า VITE_GOOGLE_SCRIPT_URL)'}
+                                {GOOGLE_SCRIPT_URL
+                                    ? (showFullUrl ? GOOGLE_SCRIPT_URL : maskUrl(GOOGLE_SCRIPT_URL))
+                                    : '(ไม่ได้ตั้งค่า VITE_GOOGLE_SCRIPT_URL)'}
                             </code>
+                            <p className="text-[11px] text-gray-400">
+                                URL นี้เข้าถึงฐานข้อมูลได้โดยตรง ไม่ควรแชร์หรือแคปหน้าจอส่งต่อให้ผู้ที่ไม่เกี่ยวข้อง
+                            </p>
 
                             {connectionResult && (
                                 <div className={`p-3 rounded-xl text-xs flex items-center gap-2 ${
@@ -1838,6 +1913,14 @@ export default function AdminPanel() {
                                     {f === 'all' ? 'ทั้งหมด' : f === 'critical' ? 'วิกฤต' : f === 'warning' ? 'เตือนภัย' : 'แก้ไขแล้ว'}
                                 </button>
                             ))}
+                            <button
+                                onClick={exportAlertLogsCSV}
+                                disabled={filteredAlerts.length === 0}
+                                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-slate-700 border border-gray-200 dark:border-slate-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                            >
+                                <Download size={14} />
+                                Export CSV
+                            </button>
                         </div>
                     </div>
 
@@ -1846,28 +1929,54 @@ export default function AdminPanel() {
                             <table className="w-full text-sm">
                                 <thead>
                                     <tr className="border-b border-gray-100 dark:border-slate-800 bg-gray-50/60 dark:bg-slate-800/40">
-                                        <th scope="col" className="text-left px-5 py-3 text-xs font-semibold text-gray-500 uppercase">วัน-เวลา</th>
+                                        <th scope="col" className="text-left px-5 py-3 text-xs font-semibold text-gray-500 uppercase">
+                                            <button onClick={() => toggleLogSort('timestamp')} className="flex items-center gap-1 hover:text-gray-700 dark:hover:text-gray-300">
+                                                วัน-เวลา
+                                                {logSortField === 'timestamp' && (logSortDir === 'asc' ? <ChevronUp size={12} /> : <ChevronDown size={12} />)}
+                                            </button>
+                                        </th>
                                         <th scope="col" className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase">ผู้ป่วย</th>
                                         <th scope="col" className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase">ประเภทการแจ้งเตือน</th>
-                                        <th scope="col" className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase">ระดับความรุนแรง</th>
-                                        <th scope="col" className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase">สถานะ</th>
+                                        <th scope="col" className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase">
+                                            <button onClick={() => toggleLogSort('severityClass')} className="flex items-center gap-1 hover:text-gray-700 dark:hover:text-gray-300">
+                                                ระดับความรุนแรง
+                                                {logSortField === 'severityClass' && (logSortDir === 'asc' ? <ChevronUp size={12} /> : <ChevronDown size={12} />)}
+                                            </button>
+                                        </th>
+                                        <th scope="col" className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase">
+                                            <button onClick={() => toggleLogSort('statusClass')} className="flex items-center gap-1 hover:text-gray-700 dark:hover:text-gray-300">
+                                                สถานะ
+                                                {logSortField === 'statusClass' && (logSortDir === 'asc' ? <ChevronUp size={12} /> : <ChevronDown size={12} />)}
+                                            </button>
+                                        </th>
+                                        <th scope="col" className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase">ผู้จัดการเคส</th>
+                                        <th scope="col" className="text-right px-5 py-3 text-xs font-semibold text-gray-500 uppercase">รายละเอียด</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {filteredAlerts.length === 0 ? (
+                                    {paginatedAlerts.length === 0 ? (
                                         <tr>
-                                            <td colSpan={5} className="text-center py-12 text-gray-400">
+                                            <td colSpan={7} className="text-center py-12 text-gray-400">
                                                 ไม่พบบันทึกการแจ้งเตือน
                                             </td>
                                         </tr>
                                     ) : (
-                                        filteredAlerts.map(alert => (
-                                            <tr key={alert.id} className="border-b border-gray-50 dark:border-slate-800/60 hover:bg-gray-50/50 dark:hover:bg-slate-800/30 transition-colors">
+                                        paginatedAlerts.map(alert => (
+                                            <tr
+                                                key={alert.id}
+                                                onClick={() => navigate(`/alerts/${alert.id}`)}
+                                                className="border-b border-gray-50 dark:border-slate-800/60 hover:bg-gray-50/50 dark:hover:bg-slate-800/30 transition-colors cursor-pointer"
+                                            >
                                                 <td className="px-5 py-3 text-xs text-gray-400 font-mono">
                                                     {formatDate(alert.timestamp)}
                                                 </td>
                                                 <td className="px-4 py-3 font-semibold text-gray-800 dark:text-gray-200">
-                                                    {alert.patientName}
+                                                    <button
+                                                        onClick={e => { e.stopPropagation(); navigate(`/patients/${alert.patientId}`) }}
+                                                        className="hover:underline hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors text-left"
+                                                    >
+                                                        {alert.patientName}
+                                                    </button>
                                                 </td>
                                                 <td className="px-4 py-3 text-gray-600 dark:text-gray-300">
                                                     {alert.type}
@@ -1882,12 +1991,76 @@ export default function AdminPanel() {
                                                         {alert.status}
                                                     </span>
                                                 </td>
+                                                <td className="px-4 py-3 text-gray-600 dark:text-gray-300">
+                                                    {getLastHandler(alert) || <span className="text-gray-400">ยังไม่มีผู้จัดการ</span>}
+                                                </td>
+                                                <td className="px-5 py-3 text-right">
+                                                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+                                                        <Eye size={14} />
+                                                        ดูเพิ่มเติม
+                                                    </span>
+                                                </td>
                                             </tr>
                                         ))
                                     )}
                                 </tbody>
                             </table>
                         </div>
+
+                        {filteredAlerts.length > 0 && (
+                            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-5 py-3 border-t border-gray-100 dark:border-slate-800">
+                                <div className="flex items-center gap-2 text-xs text-gray-400">
+                                    <span>
+                                        แสดง {(logPage - 1) * logPageSize + 1}-{Math.min(logPage * logPageSize, filteredAlerts.length)} จาก {filteredAlerts.length} รายการ
+                                    </span>
+                                    <select
+                                        value={logPageSize}
+                                        onChange={e => setLogPageSize(Number(e.target.value))}
+                                        className="bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs text-gray-700 dark:text-gray-300 outline-none cursor-pointer"
+                                    >
+                                        <option value={10}>10</option>
+                                        <option value={20}>20</option>
+                                        <option value={50}>50</option>
+                                    </select>
+                                </div>
+
+                                <div className="flex items-center gap-1.5">
+                                    <button
+                                        onClick={() => setLogPage(p => Math.max(1, p - 1))}
+                                        disabled={logPage === 1}
+                                        className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-700 dark:text-gray-300 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                                        aria-label="หน้าก่อนหน้า"
+                                    >
+                                        <ChevronLeft size={16} />
+                                    </button>
+                                    {getPaginationRange(logPage, logTotalPages).map((page, idx) => (
+                                        page === '...' ? (
+                                            <span key={`ellipsis-${idx}`} className="w-7 text-center text-gray-400 dark:text-gray-500 select-none text-xs font-semibold">...</span>
+                                        ) : (
+                                            <button
+                                                key={page}
+                                                onClick={() => setLogPage(Number(page))}
+                                                className={`min-w-[32px] h-8 px-2 rounded-lg text-xs font-medium transition-colors ${
+                                                    Number(page) === logPage
+                                                        ? 'bg-indigo-600 text-white shadow-sm font-semibold'
+                                                        : 'bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-slate-600'
+                                                }`}
+                                            >
+                                                {page}
+                                            </button>
+                                        )
+                                    ))}
+                                    <button
+                                        onClick={() => setLogPage(p => Math.min(logTotalPages, p + 1))}
+                                        disabled={logPage === logTotalPages}
+                                        className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-700 dark:text-gray-300 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                                        aria-label="หน้าถัดไป"
+                                    >
+                                        <ChevronRight size={16} />
+                                    </button>
+                                </div>
+                            </div>
+                        )}
                     </div>
                 </div>
             )}

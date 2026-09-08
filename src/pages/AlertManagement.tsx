@@ -34,14 +34,17 @@ export default function AlertManagement() {
   const [activeTab, setActiveTab] = useState<'active' | 'resolved'>('active')
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
+  const actor = state.settings.adminProfile?.name || state.settings.adminProfile?.email || 'ไม่ทราบผู้ใช้'
 
   // Quick-resolve directly from the row
   async function handleQuickResolve(alertId: string) {
     const alert = state.alerts.find(a => a.id === alertId)
     if (alert) {
-      const updatedAlert = { ...alert, status: 'จัดการแล้ว', statusClass: 'resolved' }
+      const systemNote = { text: 'ปิดงานและจัดการเรียบร้อยแล้ว', time: new Date().toISOString(), by: actor }
+      const updatedAlert = { ...alert, status: 'จัดการแล้ว', statusClass: 'resolved', notes: [...alert.notes, systemNote] }
       // Save to Google Sheets
       await saveAlertToSheets(updatedAlert)
+      dispatch({ type: 'ADD_ALERT_NOTE', payload: { alertId, text: systemNote.text, by: actor } })
     }
     dispatch({
       type: 'UPDATE_ALERT_STATUS',
@@ -54,8 +57,10 @@ export default function AlertManagement() {
   async function handleAcknowledge(alertId: string) {
     const alert = state.alerts.find(a => a.id === alertId)
     if (alert) {
-      const updatedAlert = { ...alert, status: 'กำลังดำเนินการ', statusClass: 'pending' }
+      const systemNote = { text: 'รับเรื่องและกำลังดำเนินการ', time: new Date().toISOString(), by: actor }
+      const updatedAlert = { ...alert, status: 'กำลังดำเนินการ', statusClass: 'pending', notes: [...alert.notes, systemNote] }
       await saveAlertToSheets(updatedAlert)
+      dispatch({ type: 'ADD_ALERT_NOTE', payload: { alertId, text: systemNote.text, by: actor } })
     }
     dispatch({
       type: 'UPDATE_ALERT_STATUS',

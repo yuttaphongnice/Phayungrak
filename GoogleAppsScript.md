@@ -11,8 +11,9 @@
    `email`, `password`, `name`, `role`, `status`
 5. Sheet **`Devices`** ต้องมี Header แถวแรก:
    `id`, `mac`, `name`, `patientId`, `registeredAt`
-6. วางโค้ดด้านล่างทับใน Apps Script → Save → Deploy (New version)
+6. วางโค้ดด้านล่างทับใน Apps Script → **แก้ค่า `API_KEY` ให้เป็นค่าลับของคุณเอง** (ห้ามใช้ค่าตัวอย่างในโค้ดนี้ตรงๆ) → Save → Deploy (New version)
 7. **(แนะนำ)** ตั้ง Time-trigger สำหรับ `cleanupOldLogs` ทุกวัน → ดูหัวข้อด้านล่าง
+8. **สำคัญ:** เอาค่า `API_KEY` เดียวกันไปใส่ใน Vault (`phayungrak/production/frontend`) ที่ key `VITE_GOOGLE_SCRIPT_API_KEY` ไม่งั้นเว็บจะเชื่อมต่อไม่ได้ (เฉพาะ action ที่เว็บแอปเรียก เช่น login/getPatients/saveAlert ฯลฯ จะถูกปฏิเสธถ้าไม่มี key ที่ถูกต้อง — การเขียน log เซนเซอร์จากตัวไม้เท้า/ESP32 ไม่ได้รับผลกระทบ ไม่ต้องแก้ firmware)
 
 ```javascript
 const LOGS_SHEET_NAME = "Logs";
@@ -23,10 +24,28 @@ const DEVICES_SHEET_NAME = "Devices";
 const MAX_LOG_ROWS = 129600;   // จำนวนแถวสูงสุดที่ส่งกลับ frontend (15 วัน x ข้อมูลทุก 10 วิ = 15*24*60*6)
 const LOG_RETENTION_DAYS = 15; // เก็บ log ย้อนหลังกี่วัน
 
+// ต้องตรงกับ VITE_GOOGLE_SCRIPT_API_KEY ใน Vault (phayungrak/production/frontend) — สร้างค่าสุ่มยาวๆ ของคุณเอง
+// (เช่นรันคำสั่ง: node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))")
+// ห้าม commit ค่าจริงลง git และห้ามแชร์ URL ของ Web App นี้ให้ใครนอกทีม
+const API_KEY = "REPLACE_WITH_YOUR_OWN_LONG_RANDOM_SECRET";
+
+// action ที่มาจากเว็บแอปเท่านั้น (ต้องมี apiKey ที่ถูกต้อง) — ตัวไม้เท้า/ESP32 ที่เขียน log เซนเซอร์
+// ส่ง request แบบไม่มี "type" เลย จึงไม่ตรงกับ list นี้และไม่ต้องแก้ firmware อะไร
+const WEB_APP_ACTIONS = [
+  "login", "getLogs", "getPatients", "getAlerts", "getAdmins", "getDevices",
+  "savePatient", "saveAlert", "saveAdmin", "saveDevice",
+  "deletePatient", "deleteAdmin", "deleteDevice"
+];
+
 function doPost(e) {
   try {
     const rawData = e.postData.contents;
     const body = JSON.parse(rawData);
+
+    // ── ตรวจสอบ API key เฉพาะ action ที่เว็บแอปเป็นคนเรียก (ดูรายการใน WEB_APP_ACTIONS) ──
+    if (WEB_APP_ACTIONS.indexOf(body.type) !== -1 && body.apiKey !== API_KEY) {
+      return json({ success: false, error: "Unauthorized" });
+    }
 
     // ── AUTH (ตรวจสอบจาก Sheet admin_accounts รองรับหลายบัญชี) ──
     if (body.type === "login") {
@@ -111,7 +130,9 @@ function doPost(e) {
       return json({ success: true, type: "deleteDevice" });
     }
 
-    // ── WRITE: บันทึก BLE Sensor Log ──
+    // ── WRITE: บันทึก BLE Sensor Log (จากตัวไม้เท้า/ESP32 โดยตรง) ──
+    // หมายเหตุ: เส้นทางนี้ไม่อยู่ใน WEB_APP_ACTIONS จึงไม่ต้องมี apiKey — ปล่อยไว้ตามเดิม
+    // เพราะตัวไม้เท้าไม่มีทางแนบ apiKey ได้โดยไม่แก้ firmware
     const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(LOGS_SHEET_NAME);
     if (!sheet) return json({ success: false, error: "Sheet 'Logs' not found." });
 

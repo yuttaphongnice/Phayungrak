@@ -146,11 +146,26 @@ export function mapSheetsToAppState(
             : Date.now()
         const cutoff24h = latestTimestamp - 24 * 60 * 60 * 1000
 
+        // Track whether each condition is in an ongoing abnormal episode so a continuous
+        // breach (readings arrive every ~10s) creates just one alert — a new one is only
+        // raised once the reading returns to normal and then breaches again. A single
+        // normal reading doesn't count as "recovered" (sensor noise near the threshold
+        // could flicker) — it takes NORMAL_STREAK_TO_CLEAR consecutive normal readings.
+        const NORMAL_STREAK_TO_CLEAR = 2
+        let prevIsFall = false
+        let fallNormalStreak = 0
+        let prevIsHrHigh = false
+        let hrHighNormalStreak = 0
+        let prevIsHrLow = false
+        let hrLowNormalStreak = 0
+        let prevIsTempHigh = false
+        let tempHighNormalStreak = 0
+
         for (const row of deviceRows) {
             const rowD = parseDate(row.timestamp)
             const rowTime = rowD.getTime()
-            const timeStr24h = rowD.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })
-            const dateStr = rowD.toLocaleDateString('th-TH', { day: '2-digit', month: 'short' })
+            const timeStr24h = rowD.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' })
+            const dateStr = rowD.toLocaleDateString('th-TH', { day: '2-digit', month: 'short', timeZone: 'Asia/Bangkok' })
             const timeStr7d = `${dateStr} ${timeStr24h}`
 
             // 7 Days list (all logs within retention)
@@ -164,7 +179,7 @@ export function mapSheetsToAppState(
             }
 
             const isFall = row.fall && row.fall !== 'ปกติ' && row.fall !== 'unknown' && row.fall !== ''
-            if (isFall) {
+            if (isFall && !prevIsFall) {
                 const alertId = `fall-${patient.id}-${row.timestamp}`
                 const existingRemote = alerts.find(a => a.id === alertId)
                 const existingCurrent = currentState.alerts.find(a => a.id === alertId)
@@ -176,7 +191,7 @@ export function mapSheetsToAppState(
                     let severityClass: 'critical' | 'warning' | 'info' = 'critical'
                     let description = `ระบบตรวจพบ: ${row.fall}`
 
-                    if (row.fall.includes('ผู้ป่วยล้ม')) {
+                    if (row.fall.includes('ผู้ป่วยล้ม') || row.fall.includes('คนไข้')) {
                         alertType = 'ผู้ป่วยล้ม (Patient Fall Detected)'
                         category = 'fall'
                         severity = 'ระดับวิกฤต (แดง)'
@@ -206,9 +221,16 @@ export function mapSheetsToAppState(
                     })
                 }
             }
+            if (isFall) {
+                prevIsFall = true
+                fallNormalStreak = 0
+            } else if (++fallNormalStreak >= NORMAL_STREAK_TO_CLEAR) {
+                prevIsFall = false
+            }
 
             // ตรวจจับอัตราการเต้นของหัวใจผิดปกติ (สูงกว่าเกณฑ์)
-            if (row.avg_bpm >= settings.heartRateThreshold.max) {
+            const isHrHigh = row.avg_bpm >= settings.heartRateThreshold.max
+            if (isHrHigh && !prevIsHrHigh) {
                 const alertId = `hr-high-${patient.id}-${row.timestamp}`
                 const existingRemote = alerts.find(a => a.id === alertId)
                 const existingCurrent = currentState.alerts.find(a => a.id === alertId)
@@ -230,9 +252,16 @@ export function mapSheetsToAppState(
                     })
                 }
             }
+            if (isHrHigh) {
+                prevIsHrHigh = true
+                hrHighNormalStreak = 0
+            } else if (++hrHighNormalStreak >= NORMAL_STREAK_TO_CLEAR) {
+                prevIsHrHigh = false
+            }
 
             // ตรวจจับอัตราการเต้นของหัวใจต่ำกว่าเกณฑ์
-            if (row.avg_bpm > 0 && row.avg_bpm <= settings.heartRateThreshold.min) {
+            const isHrLow = row.avg_bpm > 0 && row.avg_bpm <= settings.heartRateThreshold.min
+            if (isHrLow && !prevIsHrLow) {
                 const alertId = `hr-low-${patient.id}-${row.timestamp}`
                 const existingRemote = alerts.find(a => a.id === alertId)
                 const existingCurrent = currentState.alerts.find(a => a.id === alertId)
@@ -254,9 +283,16 @@ export function mapSheetsToAppState(
                     })
                 }
             }
+            if (isHrLow) {
+                prevIsHrLow = true
+                hrLowNormalStreak = 0
+            } else if (++hrLowNormalStreak >= NORMAL_STREAK_TO_CLEAR) {
+                prevIsHrLow = false
+            }
 
             // ตรวจจับอุณหภูมิร่างกายสูงผิดปกติ (มีไข้สูง)
-            if (row.temp >= settings.temperatureThreshold.max && row.temp > 0) {
+            const isTempHigh = row.temp >= settings.temperatureThreshold.max && row.temp > 0
+            if (isTempHigh && !prevIsTempHigh) {
                 const alertId = `temp-high-${patient.id}-${row.timestamp}`
                 const existingRemote = alerts.find(a => a.id === alertId)
                 const existingCurrent = currentState.alerts.find(a => a.id === alertId)
@@ -277,6 +313,12 @@ export function mapSheetsToAppState(
                         notes: existingCurrent?.notes || []
                     })
                 }
+            }
+            if (isTempHigh) {
+                prevIsTempHigh = true
+                tempHighNormalStreak = 0
+            } else if (++tempHighNormalStreak >= NORMAL_STREAK_TO_CLEAR) {
+                prevIsTempHigh = false
             }
         }
 

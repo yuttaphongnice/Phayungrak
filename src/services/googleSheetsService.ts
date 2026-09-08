@@ -3,6 +3,19 @@
 // URL โหลดจาก .env (VITE_GOOGLE_SCRIPT_URL)
 export const GOOGLE_SCRIPT_URL = import.meta.env.VITE_GOOGLE_SCRIPT_URL as string
 
+// Shared secret ที่ Apps Script ใช้เช็คก่อนอนุญาต action ที่เว็บแอปเรียก (ต้องตรงกับ API_KEY ใน GoogleAppsScript.md)
+// เพราะ GOOGLE_SCRIPT_URL ไม่ใช่ความลับ (ฝังอยู่ใน JS bundle) — key นี้กันไม่ให้ใครเรียก endpoint ตรงๆ ได้เฉยๆ
+const GOOGLE_SCRIPT_API_KEY = import.meta.env.VITE_GOOGLE_SCRIPT_API_KEY as string
+
+/** POST ไปที่ Apps Script webhook พร้อมแนบ apiKey ให้อัตโนมัติทุกครั้ง */
+function postToScript(body: Record<string, any>): Promise<Response> {
+    return fetch(GOOGLE_SCRIPT_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify({ ...body, apiKey: GOOGLE_SCRIPT_API_KEY }),
+    })
+}
+
 // ====================================================
 // Types
 // ====================================================
@@ -32,14 +45,10 @@ export interface DeviceRecord {
 /** ดึงข้อมูล Log ย้อนหลัง (ค่าเริ่มต้น 7 วัน) จาก Google Sheets */
 export async function fetchBleRows(days = 7, mac?: string): Promise<BleRow[]> {
     try {
-        const res = await fetch(GOOGLE_SCRIPT_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain' },
-            body: JSON.stringify({ 
-                type: 'getLogs',
-                days: days,
-                ...(mac ? { mac } : {})
-            }),
+        const res = await postToScript({
+            type: 'getLogs',
+            days: days,
+            ...(mac ? { mac } : {})
         })
         const text = await res.text()
         return JSON.parse(text)
@@ -52,11 +61,7 @@ export async function fetchBleRows(days = 7, mac?: string): Promise<BleRow[]> {
 /** ดึงข้อมูลผู้ป่วย (Patients) ทั้งหมดจาก Google Sheets */
 export async function fetchPatientsFromSheets(): Promise<any[] | null> {
     try {
-        const res = await fetch(GOOGLE_SCRIPT_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain' },
-            body: JSON.stringify({ type: 'getPatients' }),
-        })
+        const res = await postToScript({ type: 'getPatients' })
         const text = await res.text()
         const data = JSON.parse(text)
         return Array.isArray(data) ? data : null
@@ -68,11 +73,7 @@ export async function fetchPatientsFromSheets(): Promise<any[] | null> {
 
 export async function fetchAlertsFromSheets(): Promise<any[] | null> {
     try {
-        const res = await fetch(GOOGLE_SCRIPT_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain' },
-            body: JSON.stringify({ type: 'getAlerts' }),
-        })
+        const res = await postToScript({ type: 'getAlerts' })
         const text = await res.text()
         const data = JSON.parse(text)
         return Array.isArray(data) ? data : null
@@ -85,14 +86,7 @@ export async function fetchAlertsFromSheets(): Promise<any[] | null> {
 /** บันทึกหรืออัปเดตโปรไฟล์ผู้ป่วยไปยัง Google Sheets */
 export async function savePatientToSheets(patient: any): Promise<boolean> {
     try {
-        const res = await fetch(GOOGLE_SCRIPT_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain' },
-            body: JSON.stringify({
-                type: 'savePatient',
-                data: patient
-            }),
-        })
+        const res = await postToScript({ type: 'savePatient', data: patient })
         const result = await res.json()
         return result.success === true
     } catch (err) {
@@ -104,11 +98,7 @@ export async function savePatientToSheets(patient: any): Promise<boolean> {
 /** ลบข้อมูลผู้ป่วยออกจาก Google Sheets */
 export async function deletePatientFromSheets(patientId: string): Promise<boolean> {
     try {
-        const res = await fetch(GOOGLE_SCRIPT_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain' },
-            body: JSON.stringify({ type: 'deletePatient', id: patientId }),
-        })
+        const res = await postToScript({ type: 'deletePatient', id: patientId })
         const text = await res.text()
         const result = JSON.parse(text)
         return result.success === true
@@ -118,8 +108,8 @@ export async function deletePatientFromSheets(patientId: string): Promise<boolea
     }
 }
 
-/** 
- * ตรวจสอบ Login โดยไปเทียบกับ sheet admin_accounts ใน Apps Script 
+/**
+ * ตรวจสอบ Login โดยไปเทียบกับ sheet admin_accounts ใน Apps Script
  */
 export async function loginToSheets(email: string, password: string): Promise<{
     success: boolean
@@ -127,11 +117,7 @@ export async function loginToSheets(email: string, password: string): Promise<{
     error?: string
 }> {
     try {
-        const res = await fetch(GOOGLE_SCRIPT_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain' },
-            body: JSON.stringify({ type: 'login', email, password }),
-        })
+        const res = await postToScript({ type: 'login', email, password })
         const text = await res.text()
         const result = JSON.parse(text)
         if (result.success === true) {
@@ -152,8 +138,8 @@ export async function loginToSheets(email: string, password: string): Promise<{
     }
 }
 
-/** 
- * บันทึก Alert หรือข้อมูลการแก้ไข Alert ไป Sheets 
+/**
+ * บันทึก Alert หรือข้อมูลการแก้ไข Alert ไป Sheets
  */
 export async function saveAlertToSheets(alertData: any): Promise<void> {
     try {
@@ -161,11 +147,7 @@ export async function saveAlertToSheets(alertData: any): Promise<void> {
             ...alertData,
             notes: alertData.notes ? JSON.stringify(alertData.notes) : '[]'
         }
-        await fetch(GOOGLE_SCRIPT_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain' },
-            body: JSON.stringify({ type: 'saveAlert', data: payload }),
-        })
+        await postToScript({ type: 'saveAlert', data: payload })
     } catch (error) {
         console.error('[GoogleSheets] Error saving alert:', error)
     }
@@ -174,11 +156,7 @@ export async function saveAlertToSheets(alertData: any): Promise<void> {
 /** ดึงรายชื่อ Admin accounts ทั้งหมดจาก Sheets (sheet: admin_accounts) */
 export async function fetchAdminAccounts(): Promise<any[] | null> {
     try {
-        const res = await fetch(GOOGLE_SCRIPT_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain' },
-            body: JSON.stringify({ type: 'getAdmins' }),
-        })
+        const res = await postToScript({ type: 'getAdmins' })
         const text = await res.text()
         const data = JSON.parse(text)
         return Array.isArray(data) ? data : null
@@ -191,11 +169,7 @@ export async function fetchAdminAccounts(): Promise<any[] | null> {
 /** เพิ่มหรือแก้ไข Admin account ใน Sheets */
 export async function saveAdminAccount(account: any): Promise<boolean> {
     try {
-        const res = await fetch(GOOGLE_SCRIPT_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain' },
-            body: JSON.stringify({ type: 'saveAdmin', data: account }),
-        })
+        const res = await postToScript({ type: 'saveAdmin', data: account })
         const text = await res.text()
         const result = JSON.parse(text)
         return result.success === true
@@ -208,11 +182,7 @@ export async function saveAdminAccount(account: any): Promise<boolean> {
 /** ลบ Admin account ออกจาก Sheets */
 export async function deleteAdminAccount(id: string): Promise<boolean> {
     try {
-        const res = await fetch(GOOGLE_SCRIPT_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain' },
-            body: JSON.stringify({ type: 'deleteAdmin', id }),
-        })
+        const res = await postToScript({ type: 'deleteAdmin', id })
         const text = await res.text()
         const result = JSON.parse(text)
         return result.success === true
@@ -225,11 +195,7 @@ export async function deleteAdminAccount(id: string): Promise<boolean> {
 /** ดึงรายการไม้เท้าที่ลงทะเบียนไว้ล่วงหน้าจาก Sheets (sheet: Devices) */
 export async function fetchDevicesFromSheets(): Promise<DeviceRecord[] | null> {
     try {
-        const res = await fetch(GOOGLE_SCRIPT_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain' },
-            body: JSON.stringify({ type: 'getDevices' }),
-        })
+        const res = await postToScript({ type: 'getDevices' })
         const text = await res.text()
         const data = JSON.parse(text)
         return Array.isArray(data) ? data : null
@@ -242,11 +208,7 @@ export async function fetchDevicesFromSheets(): Promise<DeviceRecord[] | null> {
 /** เพิ่มหรือแก้ไขไม้เท้าที่ลงทะเบียนใน Sheets */
 export async function saveDeviceToSheets(device: DeviceRecord): Promise<boolean> {
     try {
-        const res = await fetch(GOOGLE_SCRIPT_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain' },
-            body: JSON.stringify({ type: 'saveDevice', data: device }),
-        })
+        const res = await postToScript({ type: 'saveDevice', data: device })
         const text = await res.text()
         const result = JSON.parse(text)
         return result.success === true
@@ -259,11 +221,7 @@ export async function saveDeviceToSheets(device: DeviceRecord): Promise<boolean>
 /** ลบไม้เท้าที่ลงทะเบียนออกจาก Sheets (ระบุด้วย id หรือ mac) */
 export async function deleteDeviceFromSheets(idOrMac: string): Promise<boolean> {
     try {
-        const res = await fetch(GOOGLE_SCRIPT_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain' },
-            body: JSON.stringify({ type: 'deleteDevice', id: idOrMac }),
-        })
+        const res = await postToScript({ type: 'deleteDevice', id: idOrMac })
         const text = await res.text()
         const result = JSON.parse(text)
         return result.success === true
