@@ -193,17 +193,22 @@ export interface ChartSeriesResult {
  * Turns a time-series (entries carrying `time`/`timestamp`) into recharts-ready points laid out
  * on a compressed "session" axis instead of a literal time scale.
  *
- * Three things happen along the way:
+ * Four things happen along the way:
+ * - Sessions are split first: raw points more than `gapMinutes` apart belong to different walks,
+ *   and everything below (bucket sizing, smoothing) is done per-session so a short walk isn't
+ *   starved of points just because some other session elsewhere in the range is much longer.
  * - Downsampling: the sensor reports every ~10s while the cane is held, so a 30-minute walk is
- *   ~180 raw points — on any chart width that's an unreadable solid block. Points are grouped
- *   into fixed-size time buckets (sized so the series stays under `maxPoints`) and averaged.
- * - Gap compression: the patient only holds the cane for a few short sessions a day, so a literal
- *   time axis spends nearly all its width on empty dead time and squashes every real session into
- *   a sliver. Instead, consecutive buckets more than `gapMinutes` apart are joined back-to-back
- *   (like a stock chart skipping non-trading hours) with a small fixed-width `divider` between
- *   them, so every session gets to show its actual shape.
- * - The real gap isn't hidden, just not drawn to scale: each `divider` carries the real fromTime/
- *   toTime labels so the caller can render a marker explaining the skip (e.g. "07:30 → 15:10").
+ *   ~180 raw points — on any chart width that's an unreadable solid block. Each session gets a
+ *   bucket size sized to its own share of the `maxPoints` budget (with a floor so short sessions
+ *   still render a proper curve, not a jagged 3-point zigzag), and points are averaged per bucket.
+ * - Smoothing: a light moving average over neighbouring buckets (never crossing into another
+ *   session) irons out the sensor's own reading-to-reading jitter so the line reads as a smooth
+ *   trend rather than a saw-tooth, without hiding a real sustained spike (like a fall or fever).
+ * - Gap compression: consecutive sessions are joined back-to-back (like a stock chart skipping
+ *   non-trading hours) with a small fixed-width `divider` between them instead of spacing them
+ *   apart by their real (often huge) time gap, so every session gets to show its actual shape.
+ *   The real gap isn't hidden, just not drawn to scale — each `divider` carries the real
+ *   fromTime/toTime labels so the caller can render a marker explaining the skip.
  *
  * `ticks` gives one labeled tick per session (its first point), plus the very last point, so the
  * X-axis reads real clock times even though the underlying `pos` values are just a layout device.
@@ -221,60 +226,82 @@ export function buildChartSeries<T extends { time: string; timestamp: string }>(
         .sort((a, b) => a.ts - b.ts)
 
     const totalSpan = raw[raw.length - 1].ts - raw[0].ts
-    const bucketMs = Math.max(10_000, Math.ceil(totalSpan / maxPoints)) // never bucket finer than the sensor's own ~10s interval
+    const gapMs = gapMinutes * 60 * 1000
 
-    const buckets: Array<{ sumTs: number; sumVal: number; count: number }> = []
-    let currentKey: number | null = null
+    // Split into contiguous sessions before any bucketing/smoothing.
+    const segments: Array<typeof raw> = []
     for (const p of raw) {
-        const key = Math.floor(p.ts / bucketMs)
-        if (key !== currentKey) {
-            buckets.push({ sumTs: 0, sumVal: 0, count: 0 })
-            currentKey = key
-        }
-        const bucket = buckets[buckets.length - 1]
-        bucket.sumTs += p.ts
-        bucket.sumVal += p.value
-        bucket.count += 1
+        const current = segments[segments.length - 1]
+        if (current && p.ts - current[current.length - 1].ts > gapMs) segments.push([p])
+        else if (current) current.push(p)
+        else segments.push([p])
     }
-    const avgBuckets = buckets.map(b => {
-        const ts = Math.round(b.sumTs / b.count)
-        const avg = b.sumVal / b.count
-        return { ts, value: valueKey === 'bpm' ? Math.round(avg) : Math.round(avg * 10) / 10 }
+
+    const MIN_POINTS_PER_SESSION = 24 // enough that even a short walk draws a smooth curve, not a zigzag
+    const segmentDuration = (seg: typeof raw) => seg[seg.length - 1].ts - seg[0].ts || 10_000
+    const totalDuration = segments.reduce((sum, seg) => sum + segmentDuration(seg), 0)
+
+    const bucketedSessions = segments.map(seg => {
+        const duration = segmentDuration(seg)
+        const share = Math.round((duration / totalDuration) * maxPoints)
+        const targetPoints = Math.min(seg.length, Math.max(MIN_POINTS_PER_SESSION, share))
+        const bucketMs = Math.max(10_000, Math.ceil(duration / targetPoints)) // never finer than the sensor's own ~10s interval
+
+        const buckets: Array<{ sumTs: number; sumVal: number; count: number }> = []
+        let currentKey: number | null = null
+        for (const p of seg) {
+            const key = Math.floor(p.ts / bucketMs)
+            if (key !== currentKey) {
+                buckets.push({ sumTs: 0, sumVal: 0, count: 0 })
+                currentKey = key
+            }
+            const bucket = buckets[buckets.length - 1]
+            bucket.sumTs += p.ts
+            bucket.sumVal += p.value
+            bucket.count += 1
+        }
+        const avgBuckets = buckets.map(b => ({ ts: Math.round(b.sumTs / b.count), value: b.sumVal / b.count }))
+
+        // 3-bucket moving average, clamped at the session's own edges — smooths sensor jitter
+        // without blending values across a real gap into another session.
+        return avgBuckets.map((b, i) => {
+            const window = avgBuckets.slice(Math.max(0, i - 1), Math.min(avgBuckets.length, i + 2))
+            const meanVal = window.reduce((sum, w) => sum + w.value, 0) / window.length
+            // Keep sub-unit precision here (rounded only enough to avoid float noise) so the line
+            // still reads its natural small variation instead of collapsing into flat integer steps.
+            // Callers round for display (BPM to a whole number, temperature to 1 decimal).
+            return { ts: b.ts, value: Math.round(meanVal * 100) / 100 }
+        })
     })
 
-    const gapMs = gapMinutes * 60 * 1000
-    const dividerWidth = bucketMs * 4 // fixed layout width for a gap marker, regardless of the real gap's duration
+    const nominalBucketMs = Math.max(10_000, Math.ceil(totalDuration / maxPoints))
+    const dividerWidth = nominalBucketMs * 4 // fixed layout width for a gap marker, regardless of the real gap's duration
 
     const points: ChartSeriesResult['points'] = []
     const dividers: ChartDivider[] = []
     const ticks: ChartTick[] = []
-
     let pos = 0
-    let prevTs: number | null = null
-    let atSegmentStart = true
 
-    for (const bucket of avgBuckets) {
-        const label = formatChartTick(bucket.ts, totalSpan)
+    for (let s = 0; s < bucketedSessions.length; s++) {
+        const session = bucketedSessions[s]
 
-        if (prevTs !== null) {
-            const deltaMs = bucket.ts - prevTs
-            if (deltaMs > gapMs) {
-                const fromTime = points[points.length - 1].time
-                pos += dividerWidth
-                dividers.push({ pos, fromTime, toTime: label })
-                points.push({ pos, ts: (prevTs + bucket.ts) / 2, time: '', [valueKey]: null })
-                atSegmentStart = true
-            } else {
-                pos += deltaMs // proportional spacing within a session, so its own shape stays honest
-            }
+        if (s > 0) {
+            const fromTime = points[points.length - 1].time
+            const toTime = formatChartTick(session[0].ts, totalSpan)
+            pos += dividerWidth
+            dividers.push({ pos, fromTime, toTime })
+            points.push({ pos, ts: (points[points.length - 1].ts + session[0].ts) / 2, time: '', [valueKey]: null })
         }
 
-        if (atSegmentStart) {
-            ticks.push({ pos, label })
-            atSegmentStart = false
+        let prevTsInSession: number | null = null
+        for (let i = 0; i < session.length; i++) {
+            const bucket = session[i]
+            if (prevTsInSession !== null) pos += bucket.ts - prevTsInSession // proportional spacing within a session, so its own shape stays honest
+            const label = formatChartTick(bucket.ts, totalSpan)
+            if (i === 0) ticks.push({ pos, label })
+            points.push({ pos, ts: bucket.ts, time: label, [valueKey]: bucket.value })
+            prevTsInSession = bucket.ts
         }
-        points.push({ pos, ts: bucket.ts, time: label, [valueKey]: bucket.value })
-        prevTs = bucket.ts
     }
 
     const lastPoint = points[points.length - 1]
