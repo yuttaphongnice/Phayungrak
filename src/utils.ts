@@ -163,6 +163,128 @@ export function formatDateTime(isoString: string): string {
     })
 }
 
+/** Chart X-axis tick label: "HH:mm" within a day, "DD MMM HH:mm" once the visible range spans more than a day. */
+export function formatChartTick(ts: number, spanMs: number): string {
+    const d = new Date(ts)
+    if (spanMs > 24 * 60 * 60 * 1000) {
+        return d.toLocaleString('th-TH', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' })
+    }
+    return d.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' })
+}
+
+export interface ChartDivider {
+    pos: number
+    fromTime: string
+    toTime: string
+}
+
+export interface ChartTick {
+    pos: number
+    label: string
+}
+
+export interface ChartSeriesResult {
+    points: Array<{ pos: number; ts: number; time: string; [key: string]: any }>
+    dividers: ChartDivider[]
+    ticks: ChartTick[]
+}
+
+/**
+ * Turns a time-series (entries carrying `time`/`timestamp`) into recharts-ready points laid out
+ * on a compressed "session" axis instead of a literal time scale.
+ *
+ * Three things happen along the way:
+ * - Downsampling: the sensor reports every ~10s while the cane is held, so a 30-minute walk is
+ *   ~180 raw points — on any chart width that's an unreadable solid block. Points are grouped
+ *   into fixed-size time buckets (sized so the series stays under `maxPoints`) and averaged.
+ * - Gap compression: the patient only holds the cane for a few short sessions a day, so a literal
+ *   time axis spends nearly all its width on empty dead time and squashes every real session into
+ *   a sliver. Instead, consecutive buckets more than `gapMinutes` apart are joined back-to-back
+ *   (like a stock chart skipping non-trading hours) with a small fixed-width `divider` between
+ *   them, so every session gets to show its actual shape.
+ * - The real gap isn't hidden, just not drawn to scale: each `divider` carries the real fromTime/
+ *   toTime labels so the caller can render a marker explaining the skip (e.g. "07:30 → 15:10").
+ *
+ * `ticks` gives one labeled tick per session (its first point), plus the very last point, so the
+ * X-axis reads real clock times even though the underlying `pos` values are just a layout device.
+ */
+export function buildChartSeries<T extends { time: string; timestamp: string }>(
+    entries: T[],
+    valueKey: string,
+    gapMinutes = 15,
+    maxPoints = 180
+): ChartSeriesResult {
+    if (entries.length === 0) return { points: [], dividers: [], ticks: [] }
+
+    const raw = entries
+        .map(e => ({ ts: parseDate(e.timestamp).getTime(), value: Number((e as any)[valueKey]) }))
+        .sort((a, b) => a.ts - b.ts)
+
+    const totalSpan = raw[raw.length - 1].ts - raw[0].ts
+    const bucketMs = Math.max(10_000, Math.ceil(totalSpan / maxPoints)) // never bucket finer than the sensor's own ~10s interval
+
+    const buckets: Array<{ sumTs: number; sumVal: number; count: number }> = []
+    let currentKey: number | null = null
+    for (const p of raw) {
+        const key = Math.floor(p.ts / bucketMs)
+        if (key !== currentKey) {
+            buckets.push({ sumTs: 0, sumVal: 0, count: 0 })
+            currentKey = key
+        }
+        const bucket = buckets[buckets.length - 1]
+        bucket.sumTs += p.ts
+        bucket.sumVal += p.value
+        bucket.count += 1
+    }
+    const avgBuckets = buckets.map(b => {
+        const ts = Math.round(b.sumTs / b.count)
+        const avg = b.sumVal / b.count
+        return { ts, value: valueKey === 'bpm' ? Math.round(avg) : Math.round(avg * 10) / 10 }
+    })
+
+    const gapMs = gapMinutes * 60 * 1000
+    const dividerWidth = bucketMs * 4 // fixed layout width for a gap marker, regardless of the real gap's duration
+
+    const points: ChartSeriesResult['points'] = []
+    const dividers: ChartDivider[] = []
+    const ticks: ChartTick[] = []
+
+    let pos = 0
+    let prevTs: number | null = null
+    let atSegmentStart = true
+
+    for (const bucket of avgBuckets) {
+        const label = formatChartTick(bucket.ts, totalSpan)
+
+        if (prevTs !== null) {
+            const deltaMs = bucket.ts - prevTs
+            if (deltaMs > gapMs) {
+                const fromTime = points[points.length - 1].time
+                pos += dividerWidth
+                dividers.push({ pos, fromTime, toTime: label })
+                points.push({ pos, ts: (prevTs + bucket.ts) / 2, time: '', [valueKey]: null })
+                atSegmentStart = true
+            } else {
+                pos += deltaMs // proportional spacing within a session, so its own shape stays honest
+            }
+        }
+
+        if (atSegmentStart) {
+            ticks.push({ pos, label })
+            atSegmentStart = false
+        }
+        points.push({ pos, ts: bucket.ts, time: label, [valueKey]: bucket.value })
+        prevTs = bucket.ts
+    }
+
+    const lastPoint = points[points.length - 1]
+    if (lastPoint && ticks[ticks.length - 1]?.pos !== lastPoint.pos) {
+        ticks.push({ pos: lastPoint.pos, label: lastPoint.time })
+    }
+
+    return { points, dividers, ticks }
+}
+
 export type DeviceOnlineStatus = 'online' | 'idle' | 'offline'
 
 export interface DeviceStatusInfo {

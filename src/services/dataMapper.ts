@@ -161,6 +161,14 @@ export function mapSheetsToAppState(
         let prevIsTempHigh = false
         let tempHighNormalStreak = 0
 
+        // Readings outside a physiologically-plausible range aren't a real vital sign — they're
+        // the sensor reporting ambient temperature / no pulse signal because the patient isn't
+        // holding the cane right now. Keeping them out of the charted series (and out of the
+        // min/max stat cards, which read from these same arrays) stops a "not worn" moment from
+        // showing up as a 0 BPM heart rate or a 27°C body temperature.
+        const isPlausibleBpm = (v: number) => Number.isFinite(v) && v >= 30 && v <= 220
+        const isPlausibleTemp = (v: number) => Number.isFinite(v) && v >= 30 && v <= 43
+
         for (const row of deviceRows) {
             const rowD = parseDate(row.timestamp)
             const rowTime = rowD.getTime()
@@ -169,13 +177,13 @@ export function mapSheetsToAppState(
             const timeStr7d = `${dateStr} ${timeStr24h}`
 
             // 7 Days list (all logs within retention)
-            hr7d.push({ time: timeStr7d, timestamp: row.timestamp, bpm: row.avg_bpm })
-            temp7d.push({ time: timeStr7d, timestamp: row.timestamp, temp: row.temp })
+            if (isPlausibleBpm(row.avg_bpm)) hr7d.push({ time: timeStr7d, timestamp: row.timestamp, bpm: row.avg_bpm })
+            if (isPlausibleTemp(row.temp)) temp7d.push({ time: timeStr7d, timestamp: row.timestamp, temp: row.temp })
 
             // 24 Hours list
             if (rowTime >= cutoff24h) {
-                hr24h.push({ time: timeStr24h, timestamp: row.timestamp, bpm: row.avg_bpm })
-                temp24h.push({ time: timeStr24h, timestamp: row.timestamp, temp: row.temp })
+                if (isPlausibleBpm(row.avg_bpm)) hr24h.push({ time: timeStr24h, timestamp: row.timestamp, bpm: row.avg_bpm })
+                if (isPlausibleTemp(row.temp)) temp24h.push({ time: timeStr24h, timestamp: row.timestamp, temp: row.temp })
             }
 
             const isFall = row.fall && row.fall !== 'ปกติ' && row.fall !== 'unknown' && row.fall !== ''
